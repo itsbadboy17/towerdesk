@@ -218,6 +218,11 @@ Not done: the phone app (left out on purpose); airOS radios cannot report neighb
 - Tested: test/provision.js (flow), test/macreach.js (candidates, facingPort, look), test/neighbors.js (ownerIndex); by hand on the GNS3 lab: Slave listed a brand-new CHR by itself and the preview reached "Run it" (not run).
 - GNS3 lab: the GNS3 VM has no KVM on this PC, so both MikroTik templates now carry `-machine accel=tcg` (a new MikroTik node starts). See lab/README.md.
 
+## Control-room design (features branch)
+- Owner: the UI "looks AI-built". Chosen direction: A, control room. public/control-room.css loads after app.css for Design A (app.js writes the link in the head, so no flash): neutral graphite instead of teal, one blue accent, flat panels with hairlines and 4px corners, monospace numbers, small uppercase panel labels, dense rows, status as dot + word, the tile row becomes one status strip, flat "Needs attention" rows.
+- Overview: one status board (every device on a line, broken first, reason under the name, signal/traffic/customers/CPU/for) with All / Problems; the separate tiles, uplinks and sectors tables are gone. Top users and Recent changes sit side by side.
+- Checked by hand: Overview (dark, light, 375 px), Monitoring, Topology, Add Device. Not checked: every other page, Arabic/RTL, Design B with the new tokens. Visual QA baselines will need updating (owner approved the design change).
+
 ## New MikroTik setup: fixes from the owner's first real run (features branch)
 - A forced "new password" question at first login is skipped with Ctrl+C when no new password is chosen (as a person does in a terminal); a new password may be any length.
 - Network size empty = 24; gateway empty = the .1 of its network. "Port that faces the switch" and "Allow the API from" moved under More options.

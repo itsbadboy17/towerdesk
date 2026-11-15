@@ -71,35 +71,23 @@
 
         <div class="source-banner warn" id="net-banner" role="status" hidden><strong>Can't reach the tower network<span id="net-banner-nets"></span>.</strong> Nothing on it answered — if you connect through a VPN, check that it is open. Those devices' status is unknown until the network is back.</div>
 
-        <div class="card attention-card">
-            <div class="card-header"><h3>Needs attention</h3><span class="card-actions" id="ov-att-count"></span></div>
-            <div class="card-body"><ul class="attention-list" id="ov-att"><li class="att-ok">Loading…</li></ul></div>
-        </div>
-
-        <div class="kpi-grid">
-            <div class="kpi-card"><div class="kpi-head"><h3>Devices online</h3></div><div class="kpi-value" id="ov-devices">–</div><div class="kpi-change muted" id="ov-devices-sub">&nbsp;</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Sectors</h3></div><div class="kpi-value" id="ov-sectors">–</div><div class="kpi-change muted" id="ov-sectors-sub">&nbsp;</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Customer radios</h3></div><div class="kpi-value" id="ov-radios">–</div><div class="kpi-change muted">Registered on sectors</div></div>
+        <div class="kpi-grid" aria-label="The network right now">
+            <div class="kpi-card"><div class="kpi-head"><h3>Devices</h3></div><div class="kpi-value" id="ov-devices">–</div><div class="kpi-change muted" id="ov-devices-sub">&nbsp;</div></div>
+            <div class="kpi-card"><div class="kpi-head"><h3>Problems</h3></div><div class="kpi-value" id="ov-problems">–</div><div class="kpi-change muted" id="ov-problems-sub">&nbsp;</div></div>
             <div class="kpi-card"><div class="kpi-head"><h3>Subscribers online</h3></div><div class="kpi-value" id="ov-subs">–</div><div class="kpi-change muted" id="ov-subs-sub">From SAS</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Sector traffic</h3></div><div class="kpi-value" id="ov-traffic">–</div><div class="kpi-change muted" title="What customers are using right now, added up over all your sectors (download + upload).">Customers, all sectors</div></div>
+            <div class="kpi-card"><div class="kpi-head"><h3>Customer traffic</h3></div><div class="kpi-value" id="ov-traffic">–</div><div class="kpi-change muted" title="What customers are using right now, added up over all your sectors (download + upload).">all sectors, now</div></div>
+            <div class="kpi-card"><div class="kpi-head"><h3>Customer radios</h3></div><div class="kpi-value" id="ov-radios">–</div><div class="kpi-change muted" id="ov-radios-sub">on sectors</div></div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>Uplinks</h3><span class="card-actions"><a href="/monitoring">Open Monitoring</a></span></div>
-            <div class="card-body"><div class="table-wrap"><table>
-                <thead><tr><th>Link</th><th>Status</th><th>Signal</th><th>Traffic</th><th>Capacity used</th></tr></thead>
-                <tbody id="ov-links-body"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
-            </table></div></div>
+            <div class="card-header"><h3>Status board</h3><span class="card-actions"><span class="cr-filter" role="group" aria-label="Show"><button type="button" data-ovf="all" aria-pressed="true">All</button><button type="button" data-ovf="problems" aria-pressed="false">Problems</button></span></span></div>
+            <div class="table-wrap"><table class="cr-board">
+                <thead><tr><th><span class="sr-only">State</span></th><th>Device</th><th class="hide-sm">Address</th><th class="num">Signal</th><th class="num">Traffic</th><th class="num hide-sm">Customers</th><th class="num hide-sm">CPU</th><th class="num hide-sm">For</th></tr></thead>
+                <tbody id="ov-board"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
+            </table></div>
         </div>
 
-        <div class="card">
-            <div class="card-header"><h3>Sectors</h3><span class="card-actions"><a href="/topology">Open Topology</a></span></div>
-            <div class="card-body"><div class="table-wrap"><table>
-                <thead><tr><th>Sector</th><th>Status</th><th>Radios</th><th>Traffic</th><th>Weakest radio</th></tr></thead>
-                <tbody id="ov-sectors-body"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
-            </table></div></div>
-        </div>
-
+        <div class="cr-cols">
         <div class="card" id="ov-top-card" hidden>
             <div class="card-header"><h3>Top users right now</h3><span class="card-actions"><a href="/sas">Open SAS</a></span></div>
             <div class="card-body"><ol class="top-users" id="ov-top"></ol></div>
@@ -108,6 +96,7 @@
         <div class="card">
             <div class="card-header"><h3>Recent changes</h3><span class="card-actions" title="Customers joining or leaving a sector, devices added or removed, and radio settings changed through TowerDesk. Devices going online or offline are not listed here, so closing your VPN does not fill this list.">Customers and setup, since TowerDesk was opened</span></div>
             <div class="card-body"><ul class="mismatch-list" id="ov-events"><li class="muted">Loading…</li></ul></div>
+        </div>
         </div>
     </main>
 
@@ -124,60 +113,82 @@
             var sas = { byMac: {}, data: null, at: 0 };
 
             function known(d) { return !d.unreachable && d.online !== null && d.online !== undefined; }
-            function state(d) {
-                if (!known(d)) return '<span class="status-badge warning">● ' + (d.unreachable ? 'Unreachable' : 'Checking…') + '</span>';
-                return d.online ? '<span class="status-badge healthy">● Online</span>' : '<span class="status-badge critical">● Offline</span>';
-            }
-            function open(d, label) { return '<a href="/monitoring?open=' + encodeURIComponent(d.id) + Q + '"><strong>' + esc(label || d.name) + '</strong></a>'; }
             function upOf(list) { return list.filter(function (d) { return d.online === true && !d.unreachable; }).length; }
+
+            // The status board: every device on one line, the broken ones first. A line opens the device.
+            var filter = 'all', lastBoard = null;
+            function pct(v) { return v == null || isNaN(v) ? null : Math.round(Number(v)); }
+            function sinceText(iso) {
+                if (!iso) return '';
+                var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+                return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h';
+            }
+            var ROLE = { backhaul: 'Backhaul', sector: 'Sector' };
+            var TYPE = { mikrotik: 'MikroTik', cisco: 'Cisco', switch: 'Switch', ubnt: 'Ubiquiti', mimosa: 'Mimosa', tplink: 'TP-Link', onu: 'ONU', olt: 'OLT', other: 'Device' };
+            var STATE_TEXT = { down: 'Down', warn: 'Needs a look', unknown: 'Not checked', maint: 'In maintenance', ok: 'Fine' };
+            function tone(v, good, bad) { return v == null ? '' : v >= good ? 'ok' : v >= bad ? 'warn' : 'bad'; }
+            function dash() { return '<span class="muted">–</span>'; }
+            function board(devices, items) {
+                lastBoard = { devices: devices, items: items };
+                var why = {};
+                items.forEach(function (it) { if (it.id && !why[it.id]) why[it.id] = it; });
+                var rows = devices.map(function (d) {
+                    var it = why[d.id], mx = d.metrics || {}, r = mx.radio || {};
+                    var st = d.maintenance ? 'maint' : !known(d) ? 'unknown' : d.online === false ? 'down' : it ? (it.sev === 'critical' ? 'down' : 'warn') : 'ok';
+                    var sig = r.signal != null ? Number(r.signal) : (mx.signal != null ? Number(mx.signal) : null);
+                    var cust = mx.onuCount != null ? (mx.onuOnline + '/' + mx.onuCount) : (mx.stationCount != null ? mx.stationCount : (mx.clientCount != null ? mx.clientCount : null));
+                    return { d: d, it: it, st: st, rank: { down: 0, warn: 1, unknown: 2, maint: 3, ok: 4 }[st], sig: sig, cust: cust, cpu: mx.cpu ? pct(mx.cpu.now) : null, traffic: d.online ? I.trafficBps(d) : null };
+                }).sort(function (a, b) { return a.rank - b.rank || String(a.d.name).localeCompare(String(b.d.name)); });
+                if (filter === 'problems') rows = rows.filter(function (x) { return x.rank < 2; });
+                $('ov-board').innerHTML = rows.length ? rows.map(function (x) {
+                    var d = x.d, label = [ROLE[d.role], TYPE[d.type], d.location].filter(Boolean).join(' · ');
+                    var sub = x.it ? '<span class="cr-why ' + (x.st === 'down' ? 'down' : 'warn') + '">' + esc(x.it.why) + '</span>'
+                        : x.st === 'down' ? '<span class="cr-why down">offline</span>' : x.st === 'unknown' ? 'not checked yet' : esc(label);
+                    var href = '/monitoring?open=' + encodeURIComponent(d.id) + Q;
+                    return '<tr class="' + x.st + '" data-href="' + esc(href) + '">' +
+                        '<td class="cr-st"><span class="cr-dot ' + x.st + '" title="' + STATE_TEXT[x.st] + '"></span><span class="sr-only">' + STATE_TEXT[x.st] + '</span></td>' +
+                        '<td><a class="cr-name" href="' + esc(href) + '">' + esc(d.name) + '</a><span class="cr-sub">' + sub + '</span></td>' +
+                        '<td class="mono hide-sm muted">' + esc(d.ip) + '</td>' +
+                        '<td class="num mono">' + (x.sig != null ? '<span class="' + tone(x.sig, -65, -75) + '">' + esc(x.sig) + '</span>' : dash()) + '</td>' +
+                        '<td class="num mono">' + (x.traffic != null ? esc(F.bps(x.traffic)) : dash()) + '</td>' +
+                        '<td class="num mono hide-sm">' + (x.cust != null ? esc(x.cust) : dash()) + '</td>' +
+                        '<td class="num mono hide-sm">' + (x.cpu != null ? '<span class="' + (x.cpu >= 90 ? 'bad' : x.cpu >= 75 ? 'warn' : '') + '">' + x.cpu + '%</span>' : dash()) + '</td>' +
+                        '<td class="num mono hide-sm muted" title="' + (x.st === 'down' ? 'Down for' : 'Up for') + '">' + esc(sinceText(d.since)) + '</td></tr>';
+                }).join('') : '<tr><td colspan="8" class="muted">' + (filter === 'problems' ? 'Nothing needs attention. Every reachable device looks fine.' : 'Add a device to start monitoring.') + '</td></tr>';
+            }
+            $('ov-board').addEventListener('click', function (e) {
+                if (e.target.closest('a')) return;
+                var tr = e.target.closest('tr[data-href]'); if (tr) location.href = tr.dataset.href;
+            });
+            document.querySelector('.cr-filter').addEventListener('click', function (e) {
+                var b = e.target.closest('[data-ovf]'); if (!b) return;
+                filter = b.dataset.ovf;
+                Array.prototype.forEach.call(this.querySelectorAll('[data-ovf]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+                if (lastBoard) board(lastBoard.devices, lastBoard.items);
+            });
 
             function render(data) {
                 lastSnap = data;
                 var devices = data.devices || [];
                 $('net-banner').hidden = !data.networkDown;
                 $('net-banner-nets').textContent = (data.unreachableNetworks || []).length ? ' (' + data.unreachableNetworks.join(', ') + ')' : '';
-                var links = devices.filter(function (d) { return d.role === 'backhaul' && !I.isFarEnd(d, devices); });
                 var sectors = devices.filter(function (d) { return d.role === 'sector'; });
                 var unknown = devices.filter(function (d) { return !known(d); }).length;
                 var radios = sectors.reduce(function (a, d) { var m = d.metrics || {}; return a + ((m.stations || []).length || m.clientCount || 0); }, 0);
                 // Customers' traffic across the sectors only; routers and backhauls carry the same bits again.
                 var traffic = devices.reduce(function (a, d) { return d.online && d.role === 'sector' ? a + I.trafficBps(d) : a; }, 0);
 
-                $('ov-devices').textContent = upOf(devices) + ' / ' + devices.length;
-                $('ov-devices-sub').textContent = unknown ? unknown + ' unknown' : (devices.length ? (devices.length - upOf(devices)) + ' offline' : 'No devices yet');
-                $('ov-sectors').textContent = upOf(sectors) + ' / ' + sectors.length;
-                $('ov-sectors-sub').textContent = sectors.length ? 'online' : 'None found';
-                $('ov-radios').textContent = radios;
-                $('ov-traffic').textContent = F.bps(traffic);
-
                 var items = I.attention(devices, sas.byMac);
-                $('ov-att-count').textContent = items.length ? items.length + (items.length === 1 ? ' item' : ' items') : '';
-                $('ov-att').innerHTML = !devices.some(known)
-                    ? '<li class="att-ok">' + (devices.length ? 'Nothing can be checked until the network is reachable.' : 'Add a device to start monitoring.') + '</li>'
-                    : items.length
-                        ? items.slice(0, 8).map(function (it) {
-                            return '<li class="' + it.sev + '"><a class="att-link" href="/monitoring?open=' + encodeURIComponent(it.id) + Q + '"><span class="att-dot" aria-hidden="true"></span><span class="att-what">' + esc(it.what) + '</span><span class="att-why">' + esc(it.why) + '</span></a></li>';
-                        }).join('') + (items.length > 8 ? '<li class="att-ok">and ' + (items.length - 8) + ' more</li>' : '')
-                        : '<li class="att-ok">Nothing needs attention — every reachable device, link and customer radio looks fine.</li>';
-
-                $('ov-links-body').innerHTML = links.length ? links.map(function (d) {
-                    var r = (d.metrics || {}).radio || {};
-                    var peer = I.peerOf(d, devices);
-                    var cap = I.capacityPct(d);
-                    return '<tr><td>' + open(d, (peer ? peer.name : (r.remoteName || 'Upstream')) + ' ⇄ ' + d.name) + '</td><td>' + state(d) + '</td>' +
-                        '<td class="mono">' + (r.signal != null ? esc(r.signal) + ' dBm' : '–') + '</td>' +
-                        '<td class="mono">' + (d.online ? esc(F.bps(I.trafficBps(d))) : '–') + '</td>' +
-                        '<td class="mono">' + (cap != null ? esc(cap) + '%' : '–') + '</td></tr>';
-                }).join('') : '<tr><td colspan="5" class="muted">No backhaul links found yet.</td></tr>';
-
-                $('ov-sectors-body').innerHTML = sectors.length ? sectors.map(function (d) {
-                    var st = (d.metrics || {}).stations || [];
-                    var worst = st.filter(function (c) { return c.signal != null; }).sort(function (a, b) { return a.signal - b.signal; })[0];
-                    var who = worst ? ((sas.byMac[I.macKey(worst.mac)] || {}).username || worst.name || worst.mac) : '';
-                    return '<tr><td>' + open(d) + '</td><td>' + state(d) + '</td><td class="mono">' + st.length + '</td>' +
-                        '<td class="mono">' + (d.online ? esc(F.bps(I.trafficBps(d))) : '–') + '</td>' +
-                        '<td>' + (worst ? esc(who) + ' <span class="mono muted">' + esc(worst.signal) + ' dBm</span>' : '<span class="muted">–</span>') + '</td></tr>';
-                }).join('') : '<tr><td colspan="5" class="muted">No sectors found yet.</td></tr>';
+                var down = devices.filter(function (d) { return known(d) && d.online === false; }).length;
+                $('ov-devices').textContent = upOf(devices) + ' / ' + devices.length;
+                $('ov-devices-sub').textContent = unknown ? unknown + ' not checked' : (devices.length ? 'online' : 'none added yet');
+                $('ov-problems').textContent = items.length;
+                $('ov-problems').style.color = down || items.some(function (x) { return x.sev === 'critical'; }) ? 'var(--danger)' : (items.length ? 'var(--warning)' : 'var(--success)');
+                $('ov-problems-sub').textContent = down ? down + ' down' : (items.length ? 'need a look' : 'all fine');
+                $('ov-radios').textContent = radios;
+                $('ov-radios-sub').textContent = sectors.length ? 'on ' + sectors.length + ' sector' + (sectors.length === 1 ? '' : 's') : 'no sectors found';
+                $('ov-traffic').textContent = F.bps(traffic);
+                board(devices, items);
 
                 // Real changes only. Online/offline flips are left out on purpose: closing the VPN would
                 // flip every device and bury what matters.

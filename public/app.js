@@ -30,10 +30,19 @@
             link.id = 'td-design-css'; link.rel = 'stylesheet'; link.href = '/design-b.css';
             document.head.appendChild(link);
         } else if (d !== 'b' && link) link.remove();
+        var cr = document.getElementById('td-cr-css');
+        if (d === 'b' && cr) cr.remove();
+        else if (d === 'a' && !cr && document.readyState !== 'loading') {
+            cr = document.createElement('link'); cr.id = 'td-cr-css'; cr.rel = 'stylesheet'; cr.href = '/control-room.css';
+            document.head.appendChild(cr);
+        }
         return d;
     }
     var qd = /[?&]design=([ab])\b/.exec(location.search);
     var design = applyDesign(qd ? qd[1] : readPref('td-design'));
+    // Design A is the "control room" look: control-room.css on top of app.css. Written while the page head is
+    // still being read, so the page is never drawn in the old look first.
+    if (design === 'a' && document.readyState === 'loading' && !document.getElementById('td-cr-css')) document.write('<link rel="stylesheet" id="td-cr-css" href="/control-room.css">');
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.design = design;
 
