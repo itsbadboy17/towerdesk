@@ -1,0 +1,19 @@
+/* Speed check page */
+.sc-modes { margin-bottom: 12px; }
+.sc-plan { margin: 10px 0; }
+.sc-plan summary { cursor: pointer; font-weight: 600; }
+.sc-table td.num, .sc-table th.num { text-align: end; white-space: nowrap; }
+.sc-from { display: block; font-size: 0.78rem; }
+.sc-proof { display: block; font-size: 0.75rem; color: var(--success); }
+.sc-verdict { margin: 12px 0 6px; padding: 10px 14px; border: 1px solid var(--border); border-inline-start: 4px solid var(--text-muted); border-radius: 0 var(--radius, 6px) var(--radius, 6px) 0; font-weight: 600; }
+.sc-verdict.provider-ok { border-inline-start-color: var(--success); }
+.sc-verdict.provider-low { border-inline-start-color: var(--danger); }
+.sc-verdict.unclear, .sc-verdict.unjudged { border-inline-start-color: var(--warning); }
+.sc-paths input { width: 100%; min-width: 0; }
+.sc-paths td:nth-child(2) { min-width: 220px; }
+.sc-paths td:nth-child(3) input { max-width: 110px; }
+@media (max-width: 640px) {
+    .sc-paths thead { display: none; }
+    .sc-paths tr { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .sc-paths td { border: 0; padding: 0 !important; min-width: 0 !important; }
+}

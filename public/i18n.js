@@ -521,7 +521,79 @@
     };
     Object.keys(AR_ADVISOR).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) AR[k] = AR_ADVISOR[k]; });
 
+    // Overview status board, strip and recent changes.
+    var AR_OVERVIEW = {
+        'Status board': 'لوحة الحالة', 'Problems': 'المشاكل', 'Show': 'عرض', 'State': 'الحالة', 'For': 'المدة',
+        'Needs a look': 'يحتاج نظرة', 'Fine': 'سليم', 'Not checked': 'لم يُفحص', 'In maintenance': 'قيد الصيانة',
+        'offline': 'متوقف', 'not checked yet': 'لم يُفحص بعد', 'customers': 'مشترك', 'updated': 'آخر تحديث',
+        'Customer traffic': 'حركة العملاء', 'all sectors, now': 'كل القطاعات، الآن', 'no sectors found': 'لا توجد قطاعات',
+        'need a look': 'تحتاج نظرة', 'all fine': 'كل شيء سليم', 'none added yet': 'لم يُضف شيء بعد', 'on sectors': 'على القطاعات',
+        'Customers cut off': 'مشتركون بلا خدمة', 'Switch': 'سويتش', 'The network right now': 'الشبكة الآن',
+        'What customers are using right now, added up over all your sectors (download + upload).': 'ما يستخدمه العملاء الآن، مجموعاً على كل قطاعاتك (تنزيل + رفع).',
+        'Nothing needs attention. Every reachable device looks fine.': 'لا شيء يحتاج انتباهاً. كل جهاز يمكن الوصول إليه يعمل جيداً.',
+        'Add a device to start monitoring.': 'أضف جهازاً لبدء المراقبة.',
+        'No customer or setup changes since TowerDesk was opened. (Devices going online or offline are not listed here.)': 'لا تغييرات في العملاء أو الإعدادات منذ فتح TowerDesk. (اتصال الأجهزة وانقطاعها لا يظهر هنا.)',
+        'Customers joining or leaving a sector, devices added or removed, and radio settings changed through TowerDesk. Devices going online or offline are not listed here, so closing your VPN does not fill this list.': 'عملاء ينضمون إلى قطاع أو يغادرونه، وأجهزة تُضاف أو تُحذف، وإعدادات راديو غُيّرت عبر TowerDesk. اتصال الأجهزة وانقطاعها لا يظهر هنا، فإغلاق الـ VPN لا يملأ هذه القائمة.',
+        'A short summary of the network, ready to paste into WhatsApp or Telegram': 'ملخص قصير للشبكة، جاهز للصقه في واتساب أو Telegram',
+        'Copied.': 'تم النسخ.', 'Press Ctrl+C to copy.': 'اضغط Ctrl+C للنسخ.', 'A device': 'جهاز',
+        'was added': 'أُضيف', 'was removed': 'حُذف', 'the radio change was kept': 'تم إبقاء تغيير الراديو',
+        'answers ping, but the saved username/password is wrong': 'يرد على ping لكن اسم المستخدم/كلمة المرور المحفوظة خطأ',
+        'answers ping, but its login page is not responding (timed out)': 'يرد على ping لكن صفحة الدخول لا تستجيب (انتهت المهلة)',
+        'answers ping, but its login port is closed': 'يرد على ping لكن منفذ الدخول مغلق',
+        'answers ping, but the login did not work': 'يرد على ping لكن الدخول لم ينجح'
+    };
+    Object.keys(AR_OVERVIEW).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) AR[k] = AR_OVERVIEW[k]; });
+
+    // Speed check page and the shared menu.
+    var AR_SPEED = {
+        'Speed check': 'فحص السرعة', 'Set up a device': 'إعداد جهاز', 'Topology': 'المخطط', 'Run a check': 'إجراء فحص',
+        'From this computer': 'من هذا الحاسوب', 'From the main router': 'من الراوتر الرئيسي', 'Start speed check': 'ابدأ فحص السرعة',
+        'Earlier checks': 'الفحوصات السابقة', 'The last 50': 'آخر 50', 'Settings': 'الإعدادات', 'Admin': 'المدير', 'Technician': 'فني', 'Viewer': 'مشاهد',
+        'Path': 'المسار', 'Measured': 'المقاس', 'Should get': 'المفروض', 'Verdict': 'النتيجة', 'Came from': 'المصدر', 'Test file address': 'عنوان ملف الاختبار',
+        'Expected Mb/s': 'المتوقع ميغابت/ث', 'PPPoE test account': 'حساب PPPoE للاختبار', 'Its password': 'كلمة المرور', 'Main router': 'الراوتر الرئيسي',
+        'Port that faces the provider': 'المنفذ المتصل بالمزوّد', 'Save settings': 'حفظ الإعدادات', 'Saved.': 'تم الحفظ.', 'Done.': 'تم.',
+        'Full speed': 'سرعة كاملة', 'Too slow': 'أبطأ من المطلوب', 'Far below the others': 'أقل بكثير من غيره', 'Path not confirmed': 'المسار غير مؤكد',
+        'Could not download': 'تعذّر التنزيل', 'Not set': 'غير محدد', 'not set': 'غير محدد', 'Copy text': 'نسخ النص', 'Send by WhatsApp': 'إرسال عبر واتساب',
+        'Copied.': 'تم النسخ.', 'When': 'الوقت', 'From': 'من', 'Result': 'النتيجة', 'Slowest path': 'أبطأ مسار', 'Main router ': 'الراوتر الرئيسي',
+        'This computer': 'هذا الحاسوب', 'Provider side fine': 'جهة المزوّد سليمة', 'Provider side slow': 'جهة المزوّد بطيئة', 'Not every path checked': 'لم تُفحص كل المسارات',
+        'No checks yet.': 'لا توجد فحوصات بعد.', 'in its address list': 'ضمن قائمة عناوينه', 'Choose…': 'اختر…',
+        'Measured': 'تم القياس', 'Measured, not judged': 'تم القياس دون حكم', 'Enter the speed your provider gives to judge it': 'أدخل السرعة التي يعطيها المزوّد للحكم عليه',
+        'Far below the other cache paths': 'أقل بكثير من مسارات الكاش الأخرى', 'No test file set yet': 'لم يُحدَّد ملف اختبار بعد',
+        'Is your provider giving full speed on each path? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares, and compares.': 'هل يعطيك المزوّد السرعة الكاملة على كل مسار؟ يقوم TowerDesk بالتنزيل من GGC وFNA وAkamai وCloudflare ومن الخارج عبر اتصال PPPoE للاختبار لا يشاركه أحد، ثم يقارن.',
+        'Connect this computer to your provider\'s line and dial the PPPoE test account first. Nothing on your routers changes.': 'وصّل هذا الحاسوب بخط المزوّد واتصل بحساب PPPoE للاختبار أولاً. لا يتغيّر شيء في الراوترات.',
+        'The main MikroTik opens a short PPPoE test session itself, downloads, and removes it again. Works from anywhere.': 'يفتح الميكروتك الرئيسي جلسة PPPoE قصيرة للاختبار بنفسه، ويقوم بالتنزيل ثم يحذفها. يعمل من أي مكان.',
+        'Expected speeds are optional. Ask your provider what the test account should get on each path and type it here: each result then gets a clear verdict.': 'السرعات المتوقعة اختيارية. اسأل المزوّد عن السرعة المفروضة لحساب الاختبار على كل مسار واكتبها هنا: عندها تحصل كل نتيجة على حكم واضح.',
+        'Saved encrypted. Leave empty to keep the saved one.': 'تُحفظ مشفّرة. اتركها فارغة للإبقاء على المحفوظة.',
+        'The MikroTik connected to your provider. Used for router checks and for the address lists.': 'الميكروتك المتصل بالمزوّد. يُستخدم لفحص الراوتر ولقوائم العناوين.',
+        'This computer is not on a PPPoE connection': 'هذا الحاسوب ليس على اتصال PPPoE',
+        'Every path is at full speed. The provider side is fine: the problem is in your network or at the customer.': 'كل المسارات بالسرعة الكاملة. جهة المزوّد سليمة: المشكلة في شبكتك أو عند المشترك.',
+        'This computer was not on a PPPoE connection, so the result includes your whole office network, not only the provider. Dial the PPPoE test account and check again.': 'لم يكن هذا الحاسوب على اتصال PPPoE، لذا تشمل النتيجة شبكة مكتبك كلها وليس المزوّد فقط. اتصل بحساب PPPoE للاختبار وأعد الفحص.'
+    };
+    Object.keys(AR_SPEED).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) AR[k] = AR_SPEED[k]; });
+
+    // "20h 12m" -> "20 س 12 د" (d = ي, h = س, m = د, s = ث). Anything else is returned unchanged.
+    var DUR = { d: 'ي', h: 'س', m: 'د', s: 'ث' };
+    function dur(t) {
+        return /^\d+[dhms](?: \d+[dhms])?$/.test(t) ? t.replace(/(\d+)([dhms])/g, function (all, n, u) { return n + ' ' + DUR[u]; }) : t;
+    }
+
+    // Readings such as "-27 dBm, CCQ 60%" kept left to right inside an Arabic sentence (LRI ... PDI).
+    function iso(t) { return String.fromCharCode(0x2066) + t + String.fromCharCode(0x2069); }
+
     var PATTERNS = [
+        // Overview (before the general "on ..." and "N customers" patterns below).
+        [/^on (\d+) sectors?$/, function (m) { return 'على ' + m[1] + ' قطاع'; }],
+        [/^(\d+) not checked$/, function (m) { return m[1] + ' لم يُفحص'; }],
+        [/^(\d+) down$/, function (m) { return m[1] + ' متوقف'; }],
+        [/^(\d+) needs? a look$/, function (m) { return m[1] + ' تحتاج نظرة'; }],
+        [/^(\d+) customers? cut off$/, function (m) { return m[1] + ' مشترك بلا خدمة'; }],
+        [/^(\d+) customers? behind it$/, function (m) { return m[1] + ' مشترك خلفه'; }],
+        [/^(\d+) customers? offline$/, function (m) { return m[1] + ' مشترك غير متصل'; }],
+        [/^offline for (.+)$/, function (m) { return 'متوقف منذ ' + dur(m[1]); }],
+        [/^in maintenance until (\S+)(?: \((.+)\))?$/, function (m) { return 'قيد الصيانة حتى ' + m[1] + (m[2] ? ' (' + m[2] + ')' : ''); }],
+        [/^(\d+) customer radios? (joined|left) \(now (\d+)\)$/, function (m) { return (m[2] === 'joined' ? 'انضم ' : 'غادر ') + m[1] + ' جهاز عميل (الآن ' + m[3] + ')'; }],
+        [/^is now seen next to (.+) \(before: (.+)\)$/, function (m) { return 'يُرى الآن بجانب ' + m[1] + ' (سابقاً: ' + m[2] + ')'; }],
+        [/^connected to (.+) \(from the neighbour scan\)$/, function (m) { return 'متصل بـ ' + m[1] + ' (من فحص الأجهزة المجاورة)'; }],
         [/^(\d+) items?$/, function (m) { return m[1] + ' عنصر'; }],
         [/^and (\d+) more$/, function (m) { return 'و ' + m[1] + ' أخرى'; }],
         [/^Live · updated (\d+)s ago$/, function (m) { return 'مباشر · آخر تحديث قبل ' + m[1] + ' ث'; }],
@@ -535,13 +607,12 @@
         [/^(\d+) devices · grouped by role$/, function (m) { return m[1] + ' جهاز · مرتبة حسب الدور'; }],
         [/^Version (.+)$/, function (m) { return 'الإصدار ' + m[1]; }],
         [/^Source: (.+)$/, function (m) { return 'المصدر: ' + m[1]; }],
-        [/^offline for (.+)$/, function (m) { return 'متوقف منذ ' + m[1]; }],
-        [/^weak radio link: (.+)$/, function (m) { return 'إشارة ضعيفة: ' + m[1]; }],
-        [/^weak link signal, (.+)$/, function (m) { return 'إشارة الرابط ضعيفة، ' + m[1]; }],
+        [/^weak radio link: (.+)$/, function (m) { return 'إشارة ضعيفة: ' + iso(m[1]); }],
+        [/^weak link signal, (.+)$/, function (m) { return 'إشارة الرابط ضعيفة، ' + iso(m[1]); }],
         [/^link at (\d+)% of its capacity$/, function (m) { return 'الرابط عند ' + m[1] + '% من سعته'; }],
         [/^CPU at (\d+)%$/, function (m) { return 'المعالج عند ' + m[1] + '%'; }],
-        [/^Weak radio link: (.+)\.$/, function (m) { return 'رابط راديو ضعيف: ' + m[1] + '.'; }],
-        [/^Weak fibre signal or a hot ONU: (.+)\.$/, function (m) { return 'إشارة ليف ضعيفة أو ONU ساخن: ' + m[1] + '.'; }],
+        [/^Weak radio link: (.+)\.$/, function (m) { return 'رابط راديو ضعيف: ' + iso(m[1]) + '.'; }],
+        [/^Weak fibre signal or a hot ONU: (.+)\.$/, function (m) { return 'إشارة ليف ضعيفة أو ONU ساخن: ' + iso(m[1]) + '.'; }],
         [/^(.+) is offline\. Everything behind it is affected\.$/, function (m) { return m[1] + ' غير متصل. كل ما خلفه متأثر.'; }],
         [/^The customer's PPPoE session is offline( although their radio is connected)?\.$/, function (m) { return 'جلسة PPPoE للعميل غير متصلة' + (m[1] ? ' رغم أن الراديو متصل' : '') + '.'; }],
         [/^(.+) needs attention\.$/, function (m) { return m[1] + ' يحتاج انتباه.'; }],
@@ -592,7 +663,7 @@
         [/^Placed on (.+)\.$/, function (m) { return 'تم الوضع على ' + m[1] + '.'; }],
         [/^No customer matches “(.+)”\.$/, function (m) { return 'لا يوجد عميل يطابق “' + m[1] + '”.'; }],
         [/^Select (.+)$/, function (m) { return 'تحديد ' + m[1]; }],
-        [/^weak fibre signal: (.+)$/, function (m) { return 'إشارة الليف ضعيفة: ' + m[1]; }],
+        [/^weak fibre signal: (.+)$/, function (m) { return 'إشارة الليف ضعيفة: ' + iso(m[1]); }],
         [/^(\d+) ONUs$/, function (m) { return m[1] + ' ONU'; }],
         [/^(\d+) ONUs on (.+)$/, function (m) { return m[1] + ' ONU على ' + m[2]; }],
         [/^(\d+) matched to a SAS user$/, function (m) { return m[1] + ' مطابقة لمستخدم SAS'; }],
@@ -608,7 +679,11 @@
         [/^peak (.+)$/, function (m) { return 'الذروة ' + m[1]; }],
         [/^Replies to ping \((\d+) ms\)$/, function (m) { return 'يرد على ping (' + m[1] + ' مللي ثانية)'; }],
         [/^Router login OK · (\d+) devices connected$/, function (m) { return 'دخول الراوتر ناجح · ' + m[1] + ' أجهزة متصلة'; }],
-        [/^Reachable · (\d+) ms$/, function (m) { return 'قابل للوصول · ' + m[1] + ' مللي ثانية'; }]
+        [/^Reachable · (\d+) ms$/, function (m) { return 'قابل للوصول · ' + m[1] + ' مللي ثانية'; }],
+        // Overview: a device name in front, so these come last ("Sector1 and 2 more behind it", "offline 20h 12m").
+        [/^(.+) and (\d+) more behind it$/, function (m) { return m[1] + ' و' + m[2] + ' أخرى خلفه'; }],
+        [/^(.+) behind it$/, function (m) { return m[1] + ' خلفه'; }],
+        [/^offline (.+)$/, function (m) { return 'متوقف منذ ' + dur(m[1]); }]
     ];
 
     var ATTRS = ['placeholder', 'aria-label', 'title'];

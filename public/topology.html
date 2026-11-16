@@ -8,52 +8,9 @@
     <script src="/app.js"></script>
 </head>
 <body>
-    <aside class="sidebar">
-        <div class="brand">Tower<span class="mark">Desk</span></div>
-        <nav aria-label="Main">
-        <div class="nav-section">
-            <h4>Network</h4>
-            <ul>
-                <li><a href="/"><span class="nav-icon" aria-hidden="true">🏠</span>Overview</a></li>
-                <li><a href="/monitoring"><span class="nav-icon" aria-hidden="true">📡</span>Monitoring</a></li>
-                <li><a href="/map"><span class="nav-icon" aria-hidden="true">🗺️</span>Tower Map</a></li>
-                <li><a href="/alerts"><span class="nav-icon" aria-hidden="true">🚨</span>Alerts</a></li>
-                <li><a href="/remote"><span class="nav-icon" aria-hidden="true">🖥️</span>Remote Actions</a></li>
-                <li><a href="/add-device"><span class="nav-icon" aria-hidden="true">➕</span>Add Device</a></li>
-            </ul>
-        </div>
-        <div class="nav-section">
-            <h4>Customers</h4>
-            <ul>
-                <li><a href="/sas"><span class="nav-icon" aria-hidden="true">👥</span>SAS<span class="nav-count">200</span></a></li>
-                <li><a href="/plans"><span class="nav-icon" aria-hidden="true">📋</span>Plans</a></li>
-                <li><a href="/vouchers"><span class="nav-icon" aria-hidden="true">🎫</span>Vouchers</a></li>
-                <li><a href="/billing"><span class="nav-icon" aria-hidden="true">💳</span>Billing</a></li>
-                <li><a href="/invoices"><span class="nav-icon" aria-hidden="true">🧾</span>Invoices</a></li>
-                <li><a href="/tickets"><span class="nav-icon" aria-hidden="true">🛠️</span>Tickets</a></li>
-            </ul>
-        </div>
-        </nav>
-        <div class="user-card">
-            <div class="user-info">
-                <div class="avatar-sm">AD</div>
-                <div>
-                    <div class="user-name">Admin User</div>
-                    <div class="user-role">Super Admin</div>
-                </div>
-            </div>
-            <div class="user-actions">
-                <a class="nav-link-btn" href="/settings"><span class="nav-icon" aria-hidden="true">⚙️</span>Settings</a>
-                <button class="nav-link-btn" type="button"><span class="nav-icon" aria-hidden="true">🚪</span>Sign Out</button>
-            </div>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <header class="topbar">
-        <div class="left">
-            <div class="org-select">cards.admin.cr ▾</div>
-            <div class="plan-select">HRINS ▾</div>
-        </div>
         <div class="right">
             <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
             <div class="avatar">TD</div>
@@ -117,6 +74,8 @@
             function link(d, label) { return '<a class="topo-name" href="/monitoring?open=' + encodeURIComponent(d.id) + Q + '">' + esc(label || d.name) + '</a>'; }
             function facts(list) { list = list.filter(Boolean); return list.length ? ' <span class="muted topo-facts">' + esc(list.join(' · ')) + '</span>' : ''; }
             function cut(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+            // Redraw a box only when its HTML changed, keeping focus and scroll (shared helper in app.js).
+            var setHtml = window.TowerDesk.setHtml;
             function roleLabel(d) {
                 var mx = d.metrics || {};
                 if (d.role === 'sector') return 'Sector';
@@ -175,14 +134,14 @@
                 var bar = $('topo-bar');
                 if (!bar) return;
                 var ids = Object.keys(selected).filter(function (k) { return selected[k]; });
-                if (!ids.length) { bar.innerHTML = '<span class="muted">' + esc(barMsg || 'Step 1: tick the boxes next to the devices that are on the same tower (or click a device row).') + '</span>'; return; }
+                if (!ids.length) { setHtml(bar, '<span class="muted">' + esc(barMsg || 'Step 1: tick the boxes next to the devices that are on the same tower (or click a device row).') + '</span>'); return; }
                 var names = T.groupSites(devices).filter(function (g) { return g.key; }).map(function (g) { return '<option value="' + esc(g.name) + '">'; }).join('');
-                bar.innerHTML = '<strong>' + ids.length + ' selected</strong>' +
+                setHtml(bar, '<strong>' + ids.length + ' selected</strong>' +
                     '<label for="site-name" class="site-name-label">Step 2: name the site</label><input type="text" id="site-name" list="site-names" maxlength="120" placeholder="e.g. Hill tower" value="' + esc(siteInput) + '" autocomplete="off">' +
                     '<datalist id="site-names">' + names + '</datalist>' +
                     '<button type="button" class="btn-primary btn-sm" data-act="place">Step 3: Add to site</button>' +
                     '<button type="button" class="btn-secondary btn-sm" data-act="unplace" title="Move the ticked devices out of their site, back to Not on a site yet">Take out of its site</button>' +
-                    '<button type="button" class="btn-secondary btn-sm" data-act="clear">Untick all</button>' + (barMsg ? '<span class="muted">' + esc(barMsg) + '</span>' : '');
+                    '<button type="button" class="btn-secondary btn-sm" data-act="clear">Untick all</button>' + (barMsg ? '<span class="muted">' + esc(barMsg) + '</span>' : ''));
             }
             function renderSites() {
                 var A = attnMap();
@@ -192,7 +151,7 @@
                 if (CAN_EDIT && groups.length === 1 && !groups[0].key) html += '<div class="topo-hint"><strong>None of your devices is on a site yet.</strong> Start by ticking the devices that share one tower.</div>';
                 if (CAN_EDIT) html += '<div class="topo-bar" id="topo-bar" role="status"></div>';
                 html += '<div class="site-grid">' + groups.map(function (g) { return siteCard(g, A); }).join('') + '</div>';
-                $('topo').innerHTML = html;
+                setHtml($('topo'), html);
                 renderBar();
             }
 
@@ -273,7 +232,7 @@
                             (CAN_EDIT ? (!u.ip && u.mac && u.typeHint === 'mikrotik' ? '<a class="btn-secondary btn-sm" href="/provision?mac=' + encodeURIComponent(u.mac) + '&via=' + encodeURIComponent((u.seenById || [])[0] || '') + '&name=' + encodeURIComponent(u.name || '') + '" title="It has no IP yet: reach it by its MAC address through a MikroTik that can see it">Set up by MAC</a>' : '<a class="btn-secondary btn-sm" href="' + esc(addUrl(u)) + '">Add</a>') : '') + '</li>';
                     }).join('') + '</ul></details>';
                 }
-                el.innerHTML = html;
+                setHtml(el, html);
             }
             function loadNb() {
                 return fetch('/api/neighbors' + (DEMO ? '?demo=1' : '')).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -303,19 +262,19 @@
                 var g = lastGraph, n = diagSel && g && g.nodes[diagSel];
                 if (!n) {
                     var any = g && g.roots.length;
-                    el.innerHTML = '<p class="muted">' + (any || !CAN_EDIT ? 'Click a box to see it' + (CAN_EDIT ? ' and change what it plugs into.' : '.') : 'Nothing is connected yet. Click a box, then say what it plugs into. Start with the device that gets the internet from your provider and choose “The internet”.') + '</p>';
+                    setHtml(el, '<p class="muted">' + (any || !CAN_EDIT ? 'Click a box to see it' + (CAN_EDIT ? ' and change what it plugs into.' : '.') : 'Nothing is connected yet. Click a box, then say what it plugs into. Start with the device that gets the internet from your provider and choose “The internet”.') + '</p>');
                     return;
                 }
                 var h = T.healthOf(n.d, attnMap().by);
                 var head = '<div class="tp-edit-head">' + dot(h) + '<strong>' + esc(n.label) + '</strong> <a class="btn-secondary btn-sm" href="/monitoring?open=' + encodeURIComponent(n.id) + Q + '">Open in Monitoring</a></div>';
-                if (!CAN_EDIT) { el.innerHTML = head + '<p class="muted">Switch to Real data to change what connects to what.</p>' + nbEditorHtml(n); return; }
+                if (!CAN_EDIT) { setHtml(el, head + '<p class="muted">Switch to Real data to change what connects to what.</p>' + nbEditorHtml(n)); return; }
                 var below = descendants(n);
                 var opts = '<option value=""' + (!n.parent ? ' selected' : '') + '>— not connected yet —</option><option value="internet"' + (n.parent === 'internet' ? ' selected' : '') + '>The internet (first device after my provider)</option>' +
                     g.list.filter(function (x) { return x.id !== n.id && !below[x.id]; }).map(function (x) {
                         return '<option value="' + esc(x.id) + '"' + (n.parent === x.id ? ' selected' : '') + '>' + esc(x.label) + '</option>';
                     }).join('');
-                el.innerHTML = head + '<p class="muted">Which device does <b>' + esc(n.label) + '</b> get its internet from? Pick the device it is cabled or linked to, on the way to the internet.</p><div class="tp-edit-row"><label for="tp-parent">Gets its internet from</label><select id="tp-parent">' + opts + '</select>' +
-                    '<button type="button" class="btn-primary btn-sm" data-act="connect">Save</button><span class="muted" id="tp-msg" role="status"></span></div>' + nbEditorHtml(n);
+                setHtml(el, head + '<p class="muted">Which device does <b>' + esc(n.label) + '</b> get its internet from? Pick the device it is cabled or linked to, on the way to the internet.</p><div class="tp-edit-row"><label for="tp-parent">Gets its internet from</label><select id="tp-parent">' + opts + '</select>' +
+                    '<button type="button" class="btn-primary btn-sm" data-act="connect">Save</button><span class="muted" id="tp-msg" role="status"></span></div>' + nbEditorHtml(n));
             }
             function renderDiagram() {
                 var g = T.buildGraph(devices, I), L = T.layout(g), A = attnMap();
@@ -341,7 +300,7 @@
                 svg += '</svg>';
                 var wrap = document.querySelector('#topo .tp-wrap');
                 var sl = wrap ? wrap.scrollLeft : 0, st = wrap ? wrap.scrollTop : 0;
-                $('topo').innerHTML = '<p class="muted tp-help">Each box is a device. A line means “gets its internet from”: the box above feeds the box below. Click a box to change what it plugs into.</p><div class="tp-wrap">' + svg + '</div><div class="tp-edit" id="topo-edit"></div><div class="nb-panel" id="nb-panel"></div>';
+                setHtml($('topo'), '<p class="muted tp-help">Each box is a device. A line means “gets its internet from”: the box above feeds the box below. Click a box to change what it plugs into.</p><div class="tp-wrap">' + svg + '</div><div class="tp-edit" id="topo-edit"></div><div class="nb-panel" id="nb-panel"></div>');
                 var nw = document.querySelector('#topo .tp-wrap');
                 if (nw) { nw.scrollLeft = sl; nw.scrollTop = st; }
                 renderEditor();
@@ -356,11 +315,11 @@
                 var cands = T.candidates(devices, sas.byMac, sas.list);
                 var q = traceQ.trim();
                 if (q.length < 2) {
-                    out.innerHTML = '<p class="muted">Type at least two letters. You can search by username, name, MAC address, IP address or ONU serial number.' + (sas.configured ? '' : ' SAS is not connected, so only names, MACs and addresses seen on your radios and ONUs can be found.') + '</p>';
+                    setHtml(out, '<p class="muted">Type at least two letters. You can search by username, name, MAC address, IP address or ONU serial number.' + (sas.configured ? '' : ' SAS is not connected, so only names, MACs and addresses seen on your radios and ONUs can be found.') + '</p>');
                     return;
                 }
                 var hits = T.search(cands, q, 12);
-                if (!hits.length) { out.innerHTML = '<p class="muted">No customer matches “' + esc(q) + '”.</p>'; return; }
+                if (!hits.length) { setHtml(out, '<p class="muted">No customer matches “' + esc(q) + '”.</p>'); return; }
                 var pick = null;
                 if (tracePick) pick = cands.filter(function (c) { return candKey(c) === tracePick; })[0] || null;
                 if (!pick && hits.length === 1) pick = hits[0];
@@ -384,11 +343,11 @@
                 } else {
                     html += '<p class="muted">Pick a customer above to see their path.</p>';
                 }
-                out.innerHTML = html;
+                setHtml(out, html);
             }
             function renderTrace() {
                 if (!$('trace-q')) {
-                    $('topo').innerHTML = '<div class="tp-search"><label for="trace-q">Find a customer</label><input type="search" id="trace-q" placeholder="Username, name, MAC, IP or serial" autocomplete="off" value="' + esc(traceQ) + '"></div><div id="trace-out"></div>';
+                    setHtml($('topo'), '<div class="tp-search"><label for="trace-q">Find a customer</label><input type="search" id="trace-q" placeholder="Username, name, MAC, IP or serial" autocomplete="off" value="' + esc(traceQ) + '"></div><div id="trace-out"></div>');
                 }
                 updateTraceOut();
             }
@@ -427,10 +386,10 @@
                 var uplinks = devices.filter(function (d) { return d.role === 'backhaul' && !I.isFarEnd(d, devices); }).sort(byName);
                 var sectors = devices.filter(function (d) { return d.role === 'sector'; }).sort(byName);
                 var others = devices.filter(function (d) { return d.role !== 'backhaul' && d.role !== 'sector'; }).sort(byName);
-                $('topo').innerHTML = '<ul class="topo-root"><li><span class="topo-branch-title">Tower</span><ul>' +
+                setHtml($('topo'), '<ul class="topo-root"><li><span class="topo-branch-title">Tower</span><ul>' +
                     branch('Uplinks', uplinks, uplinks.map(uplinkNode).join('')) +
                     branch('Routers and other devices', others, others.map(deviceNode).join('')) +
-                    branch('Sectors', sectors, sectors.map(sectorNode).join('')) + '</ul></li></ul>';
+                    branch('Sectors', sectors, sectors.map(sectorNode).join('')) + '</ul></li></ul>');
             }
 
             // ---------- shell ----------
@@ -443,7 +402,7 @@
             function renderView() {
                 Array.prototype.forEach.call(document.querySelectorAll('.topo-tab'), function (b) { b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false'); });
                 $('topo-note').textContent = devices.length + ' devices · ' + NOTES[view];
-                if (!devices.length) { $('topo').innerHTML = '<p class="muted">No devices yet. <a href="/add-device">Add a device</a> and it will appear here.</p>'; return; }
+                if (!devices.length) { setHtml($('topo'), '<p class="muted">No devices yet. <a href="/add-device">Add a device</a> and it will appear here.</p>'); return; }
                 if (view === 'sites') renderSites();
                 else if (view === 'diagram') renderDiagram();
                 else if (view === 'trace') renderTrace();

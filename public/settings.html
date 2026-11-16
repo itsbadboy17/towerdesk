@@ -8,52 +8,9 @@
     <script src="/app.js"></script>
 </head>
 <body>
-    <aside class="sidebar">
-        <div class="brand">Tower<span class="mark">Desk</span></div>
-        <nav aria-label="Main">
-        <div class="nav-section">
-            <h4>Network</h4>
-            <ul>
-                <li><a href="/"><span class="nav-icon" aria-hidden="true">🏠</span>Overview</a></li>
-                <li><a href="/monitoring"><span class="nav-icon" aria-hidden="true">📡</span>Monitoring</a></li>
-                <li><a href="/map"><span class="nav-icon" aria-hidden="true">🗺️</span>Tower Map</a></li>
-                <li><a href="/alerts"><span class="nav-icon" aria-hidden="true">🚨</span>Alerts</a></li>
-                <li><a href="/remote"><span class="nav-icon" aria-hidden="true">🖥️</span>Remote Actions</a></li>
-                <li><a href="/add-device"><span class="nav-icon" aria-hidden="true">➕</span>Add Device</a></li>
-            </ul>
-        </div>
-        <div class="nav-section">
-            <h4>Customers</h4>
-            <ul>
-                <li><a href="/sas"><span class="nav-icon" aria-hidden="true">👥</span>SAS<span class="nav-count">200</span></a></li>
-                <li><a href="/plans"><span class="nav-icon" aria-hidden="true">📋</span>Plans</a></li>
-                <li><a href="/vouchers"><span class="nav-icon" aria-hidden="true">🎫</span>Vouchers</a></li>
-                <li><a href="/billing"><span class="nav-icon" aria-hidden="true">💳</span>Billing</a></li>
-                <li><a href="/invoices"><span class="nav-icon" aria-hidden="true">🧾</span>Invoices</a></li>
-                <li><a href="/tickets"><span class="nav-icon" aria-hidden="true">🛠️</span>Tickets</a></li>
-            </ul>
-        </div>
-        </nav>
-        <div class="user-card">
-            <div class="user-info">
-                <div class="avatar-sm">AD</div>
-                <div>
-                    <div class="user-name">Admin User</div>
-                    <div class="user-role">Super Admin</div>
-                </div>
-            </div>
-            <div class="user-actions">
-                <a class="nav-link-btn" href="/settings"><span class="nav-icon" aria-hidden="true">⚙️</span>Settings</a>
-                <button class="nav-link-btn" type="button"><span class="nav-icon" aria-hidden="true">🚪</span>Sign Out</button>
-            </div>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <header class="topbar">
-        <div class="left">
-            <div class="org-select">cards.admin.cr ▾</div>
-            <div class="plan-select">HRINS ▾</div>
-        </div>
         <div class="right">
             <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
             <div class="avatar">TD</div>
@@ -71,7 +28,7 @@
         <div class="source-banner" id="staged-banner" hidden></div>
 
         <div class="card">
-            <div class="card-header"><h3>Software updates</h3><span class="card-actions" id="version-tag">Version —</span></div>
+            <div class="card-header"><h2>Software updates</h2><span class="card-actions" id="version-tag">Version —</span></div>
             <div class="card-body">
                 <p class="muted" style="margin-top:0">TowerDesk can update itself from your GitHub repository. Nothing is downloaded until you check — the app stays fully offline otherwise.</p>
                 <form id="update-form" class="detail-edit" autocomplete="off">
@@ -114,7 +71,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>AI advisor</h3><span class="card-actions">Optional · needs internet</span></div>
+            <div class="card-header"><h2>AI advisor</h2><span class="card-actions">Optional · needs internet</span></div>
             <div class="card-body">
                 <p class="muted" style="margin-top:0">On a sector's card, the advisor can ask Claude to explain what is wrong and propose setting changes. It runs only when you press the button, and each run is billed to this key. Customer names, usernames, MAC and IP addresses are not sent: clients go as "client 1", "client 2". With no key saved, it uses Claude Code on this PC instead, if that is signed in. Without either, the built-in checks still work, fully offline.</p>
                 <p class="muted" id="ai-cc" style="margin-top:0" hidden></p>
@@ -136,7 +93,7 @@
         </div>
 
         <div class="card" id="lab-card">
-            <div class="card-header"><h3>Lab data</h3><span class="card-actions">A test lab, separate from your real data</span></div>
+            <div class="card-header"><h2>Lab data</h2><span class="card-actions">A test lab, separate from your real data</span></div>
             <div class="card-body">
                 <p class="muted">Choose <strong>Lab data</strong> in the top bar to open a second TowerDesk with its own devices and its own data folder, for testing against a lab network (for example GNS3). It listens on this computer only and can never use your real data folder.</p>
                 <div class="form-row">
@@ -149,7 +106,7 @@
         </div>
 
         <div class="card" id="provision-card">
-            <div class="card-header"><h3>Device setup</h3><span class="card-actions">Off by default</span></div>
+            <div class="card-header"><h2>Device setup</h2><span class="card-actions">Off by default</span></div>
             <div class="card-body">
                 <p class="muted">The <strong>Set up a device</strong> page can show a preview of a setup at any time. Actually writing a setup to a radio or a router changes how it works and can cut you off from it, so it stays off until you switch it on here. Every write to a radio keeps a copy of its settings and an undo timer that runs on the radio itself.</p>
                 <label class="conn-check"><input type="checkbox" id="prov-allow"> Allow TowerDesk to write settings to devices during setup</label>
@@ -158,17 +115,17 @@
         </div>
 
         <div class="card" id="notify-card">
-            <div class="card-header"><h3>Messages</h3><span class="card-actions">Telegram alerts · WhatsApp notices · needs internet</span></div>
+            <div class="card-header"><h2>Messages</h2><span class="card-actions">Telegram alerts · WhatsApp notices · needs internet</span></div>
             <div class="card-body" id="notify-body"><p class="muted">Loading…</p></div>
         </div>
 
         <div class="card" id="staff-card">
-            <div class="card-header"><h3>Staff accounts</h3><span class="card-actions">Who can sign in, and what they may do</span></div>
+            <div class="card-header"><h2>Staff accounts</h2><span class="card-actions">Who can sign in, and what they may do</span></div>
             <div class="card-body" id="staff-body"><p class="muted">Loading…</p></div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>Backup and restore</h3><span class="card-actions">Devices, saved logins and settings</span></div>
+            <div class="card-header"><h2>Backup and restore</h2><span class="card-actions">Devices, saved logins and settings</span></div>
             <div class="card-body">
                 <p class="muted" style="margin-top:0">A backup is one file with your devices, saved logins, alerts and settings. <strong>Keep it private:</strong> it holds your saved device passwords together with the key that unlocks them. Monitoring history is not included.</p>
                 <div class="form-actions">
@@ -188,7 +145,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>About this install</h3><span class="card-actions">Portable &amp; offline</span></div>
+            <div class="card-header"><h2>About this install</h2><span class="card-actions">Portable &amp; offline</span></div>
             <div class="card-body">
                 <div class="stat-grid">
                     <div class="stat-tile"><div class="k">Version</div><div class="v" id="about-version">—</div></div>

@@ -19,6 +19,23 @@
         });
     }
 
+    // Signal and power levels are shown as whole numbers ("-62 dBm", not "-61.75 dBm").
+    function dbm(v) {
+        var n = Number(v);
+        return (v === '' || v === null || v === undefined || isNaN(n) ? String(v) : Math.round(n)) + ' dBm';
+    }
+    // At most one decimal (an SNR of 31 stays 31, 30.666 becomes 30.7).
+    function dec1(v) {
+        var n = Number(v);
+        return v === '' || v === null || v === undefined || isNaN(n) ? v : Math.round(n * 10) / 10;
+    }
+    // A reading inside a <dd>: kept left-to-right so "-62 dBm" keeps its minus in front in Arabic.
+    function ddVal(v) { return '<dd><bdi dir="ltr">' + esc(v) + '</bdi></dd>'; }
+
+    // Redraw a box only when its HTML changed, keeping focus and scroll (shared helper in app.js).
+    var setHtml = window.TowerDesk.setHtml;
+    var FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]'; // the dialog's Tab trap
+
     function ago(iso) {
         if (!iso) return '';
         var s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -150,7 +167,7 @@
                   m.interfaces.map(function (i) {
                       return '<tr class="' + (i.up ? '' : 'down') + '"><td>' + (i.up ? '🟢' : '⚫') + ' ' + esc(i.name) + '</td><td class="mono">' + esc(bps(i.rxBps)) + '</td><td class="mono">' + esc(bps(i.txBps)) + '</td></tr>';
                   }).join('') + '</tbody></table>') +
-            (lone ? '<p class="muted">Signal <strong>' + esc(m.signal) + ' dBm</strong></p>' : '') +
+            (lone ? '<p class="muted">Signal <strong><bdi dir="ltr">' + esc(dbm(m.signal)) + '</bdi></strong></p>' : '') +
             '</div>';
     }
 
@@ -256,9 +273,9 @@
                 '<td>' + (c.online === false ? '⚫ ' : '🟢 ') + esc(c.name || c.port || id) + (c.name && c.port ? '<div class="muted mono">' + esc(c.port) + '</div>' : '') + '</td>' +
                 '<td class="mono">' + esc(id) + '</td>' +
                 '<td>' + user + '</td>' +
-                '<td class="mono' + onuLevel(c.signal) + '">' + (c.signal != null ? esc(c.signal) + ' dBm' : '–') + '</td>' +
-                '<td class="mono">' + (c.txPower != null ? esc(c.txPower) + ' dBm' : '–') + '</td>' +
-                '<td class="mono' + onuLevel(c.oltRx) + '">' + (c.oltRx != null ? esc(c.oltRx) + ' dBm' : '–') + '</td>' +
+                '<td class="mono' + onuLevel(c.signal) + '">' + (c.signal != null ? esc(dbm(c.signal)) : '–') + '</td>' +
+                '<td class="mono">' + (c.txPower != null ? esc(dbm(c.txPower)) : '–') + '</td>' +
+                '<td class="mono' + onuLevel(c.oltRx) + '">' + (c.oltRx != null ? esc(dbm(c.oltRx)) : '–') + '</td>' +
                 '<td class="mono' + (c.temp != null && c.temp >= I.ATT.onuTemp ? ' lvl-bad' : '') + '">' + (c.temp != null ? esc(c.temp) + ' °C' : '–') + '</td>' +
                 '<td class="mono">' + (c.distance != null ? esc(c.distance) + ' m' : '–') + '</td></tr>';
         }).join('');
@@ -462,7 +479,7 @@
             var canAny = a.changes.some(function (c) { return c.applicable; });
             if (a.experimental && canAny) {
                 h += '<div class="adv-exp"><strong>Experimental on Ubiquiti radios.</strong> This has not been proven on a real radio yet. Try it first on one quiet sector, at a quiet hour, with the sector open in front of you. It needs SSH turned on in the radio\'s Services page. <div class="adv-actions"><button type="button" class="btn-secondary btn-sm" data-adv="preflight"' + (busy ? ' disabled' : '') + '>Test this radio (read-only)</button>' +
-                    (pf ? (pf.ok ? '<span class="adv-ok">✓ Ready' + (pf.sample ? ' (sample)' : '') + (pf.frequency != null ? ' · ' + esc(pf.frequency) + ' MHz' : '') + (pf.txPower != null ? ' · ' + esc(pf.txPower) + ' dBm' : '') + '</span>' : '<span class="live-error">✗ ' + esc((pf.problems || [])[0] || 'Not ready') + '</span>') : '') + '</div></div>';
+                    (pf ? (pf.ok ? '<span class="adv-ok">✓ Ready' + (pf.sample ? ' (sample)' : '') + (pf.frequency != null ? ' · ' + esc(pf.frequency) + ' MHz' : '') + (pf.txPower != null ? ' · ' + esc(dbm(pf.txPower)) : '') + '</span>' : '<span class="live-error">✗ ' + esc((pf.problems || [])[0] || 'Not ready') + '</span>') : '') + '</div></div>';
             }
             h += '<h5 id="adv-proposed">Proposed changes</h5><div class="reg-wrap"><table class="iface-table adv-table"><thead><tr><th></th><th>Setting</th><th>Now</th><th>New</th><th>Why</th><th>Risk</th></tr></thead><tbody>' +
                 a.changes.map(function (c, i) {
@@ -690,11 +707,13 @@
         if (!body) return;
         var html = detailBody(d);
         var keep = connOpen && canConn() ? document.getElementById('conn-box') : null;
-        if (!keep || keep.parentNode !== body || !keep.querySelector('#conn-form')) { body.innerHTML = html; connSync(); return; }
+        // setHtml leaves the card alone when nothing changed, and keeps the focus when it did.
+        if (!keep || keep.parentNode !== body || !keep.querySelector('#conn-form')) { setHtml(body, html); connSync(); return; }
         var tmp = document.createElement('div');
         tmp.innerHTML = html;
         var fresh = tmp.querySelector('#conn-box');
-        if (!fresh || fresh.parentNode !== tmp || !fresh.querySelector('#conn-form')) { body.innerHTML = html; connSync(); return; }
+        if (!fresh || fresh.parentNode !== tmp || !fresh.querySelector('#conn-form')) { setHtml(body, html); connSync(); return; }
+        body._html = null; // the parts around the connection box are swapped by hand below
         while (keep.previousSibling) body.removeChild(keep.previousSibling);
         while (keep.nextSibling) body.removeChild(keep.nextSibling);
         while (tmp.firstChild !== fresh) body.insertBefore(tmp.firstChild, keep);
@@ -855,7 +874,7 @@
             return '<tr class="row-click" data-sta-mac="' + esc(c.mac || '') + '" tabindex="0" title="Show this radio\'s signal history"><td>' + esc(c.name || c.ip || c.mac) + (c.platform ? '<div class="muted">' + esc(c.platform) + '</div>' : '') + '</td>' +
                 '<td class="mono">' + esc(c.mac || '–') + (c.ip ? '<div class="muted">' + esc(c.ip) + '</div>' : '') + '</td>' +
                 '<td>' + user + '</td>' +
-                '<td class="mono">' + (c.signal != null ? esc(c.signal) + ' dBm' : '–') + '</td>' +
+                '<td class="mono">' + (c.signal != null ? esc(dbm(c.signal)) : '–') + '</td>' +
                 '<td class="mono">' + (c.ccq != null ? esc(c.ccq) + '%' : '–') + '</td>' +
                 '<td class="mono">' + esc(rate) + '</td>' +
                 '<td class="mono">' + esc(bps(c.txBps)) + '</td><td class="mono">' + esc(bps(c.rxBps)) + '</td></tr>';
@@ -888,6 +907,8 @@
         return '<svg class="traffic-chart sta-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Signal history"><path class="rx-line" d="' + d + '"/></svg>';
     }
     function toggleStationHistory(tr) {
+        var mb = document.getElementById('detail-modal-body');
+        if (mb) mb._html = null; // the table is changed by hand here: redraw it fully next time
         var next = tr.nextElementSibling;
         if (next && next.classList.contains('sta-history')) { next.remove(); return; }
         var body = tr.parentNode;
@@ -907,7 +928,7 @@
                 var avg = Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
                 var hours = Math.round((pts[pts.length - 1].t - pts[0].t) / 360000) / 10;
                 cell.innerHTML = '<div class="sta-history-head"><strong>Signal over the last ' + esc(hours >= 48 ? Math.round(hours / 24) + ' days' : hours + ' h') + '</strong>' +
-                    '<span class="muted">best ' + esc(Math.max.apply(null, vals)) + ' · average ' + esc(avg) + ' · worst ' + esc(Math.min.apply(null, vals)) + ' dBm · ' + pts.length + ' points</span></div>' + signalChart(pts);
+                    '<span class="muted">best <bdi dir="ltr">' + esc(Math.round(Math.max.apply(null, vals))) + '</bdi> · average <bdi dir="ltr">' + esc(avg) + '</bdi> · worst <bdi dir="ltr">' + esc(dbm(Math.min.apply(null, vals))) + '</bdi> · ' + pts.length + ' points</span></div>' + signalChart(pts);
             })
             .catch(function () { cell.innerHTML = '<p class="muted">Could not load the history.</p>'; });
     }
@@ -931,7 +952,7 @@
         var mx = d.metrics || {};
         var r = mx.radio || {};
         var keys = [];
-        if (r.signal != null) keys.push(['Signal', r.signal + ' dBm']);
+        if (r.signal != null) keys.push(['Signal', dbm(r.signal)]);
         if (mx.ccq != null) keys.push(['CCQ', mx.ccq + '%']);
         var nClients = mx.clientCount != null ? mx.clientCount : mx.stationCount;
         if (nClients != null) keys.push(['Clients', nClients]);
@@ -939,7 +960,7 @@
         var top = mx.interfaces && mx.interfaces[0];
         if (top && top.rxBps != null && keys.length < 4) keys.push(['Traffic', bps(top.rxBps)]);
         keys.push([state === 'offline' ? 'Down' : (state === 'online' ? 'Up' : 'Unknown'), d.since ? ago(d.since) : '–']);
-        var statline = keys.slice(0, 4).map(function (k) { return '<div><dt>' + esc(k[0]) + '</dt><dd>' + esc(k[1]) + '</dd></div>'; }).join('');
+        var statline = keys.slice(0, 4).map(function (k) { return '<div><dt>' + esc(k[0]) + '</dt>' + ddVal(k[1]) + '</div>'; }).join('');
         return '<article class="live-card compact ' + state + '" data-id="' + esc(d.id) + '" tabindex="0" role="button">' +
             '<header class="live-card-head">' +
                 '<div><h4>' + esc(d.name) + (d.role === 'sector' ? ' <span class="role-chip">Sector</span>' : '') + '</h4><div class="muted mono">' + esc(d.ip) + ' · ' + esc(det.model || TYPE_LABELS[d.type] || d.type) + '</div></div>' +
@@ -987,21 +1008,21 @@
         var peer = peerOf(d);
         var masterName = r.remoteName || det.remote || 'Upstream';
         var roles = linkRoles(d, peer);
-        var signalTxt = r.signal != null ? (r.signal + ' dBm') : (det.signal || '');
+        var signalTxt = r.signal != null ? dbm(r.signal) : (det.signal || '');
         var linkTxt = r.linkName || det.link || '';
         var cap = (r.throughput != null && r.rxRate) ? Math.round((r.throughput / r.rxRate) * 100) : null;
-        var cell = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>'; };
+        var cell = function (k, v) { return '<div><dt>' + esc(k) + '</dt>' + ddVal(v) + '</div>'; };
         var strip = '';
         if (r.throughput != null) strip += cell('Traffic', r.throughput + ' Mb/s');
-        if (r.signal != null) strip += cell('Signal', r.signal + ' dBm');
-        if (r.snr != null) strip += cell('SNR', r.snr + ' dB');
+        if (r.signal != null) strip += cell('Signal', dbm(r.signal));
+        if (r.snr != null) strip += cell('SNR', dec1(r.snr) + ' dB');
         if (r.txRate != null || r.rxRate != null) strip += cell('PHY tx/rx', (r.txRate || '–') + '/' + (r.rxRate || '–'));
         if (cap != null) strip += cell('Capacity', cap + '%');
         strip += cell(state === 'offline' ? 'Down for' : (state === 'online' ? 'Up for' : 'Unknown for'), d.since ? ago(d.since) : '–');
         var mid = '<div class="bh-mid"><div class="bh-state ' + (state === 'online' ? 'ok' : state) + '">' +
             (state === 'offline' ? 'link down' : (state === 'online' ? 'connected' : (d.unreachable ? 'unreachable' : 'checking…'))) + '</div>' +
             '<div class="bh-wire ' + state + '"></div>' +
-            '<div class="muted">' + esc([linkTxt, r.freq, signalTxt].filter(Boolean).join(' · ')) + '</div>' +
+            '<div class="muted"><bdi dir="ltr">' + esc([linkTxt, r.freq, signalTxt].filter(Boolean).join(' · ')) + '</bdi></div>' +
             '<div class="bh-ends ' + (peer ? 'both' : 'one') + '">' + (peer ? 'Both ends monitored' : roles.near + ' end only') + '</div></div>';
         return '<article class="backhaul-card ' + state + '" data-id="' + esc(d.id) + '" tabindex="0" role="button">' +
             '<div class="bh-link">' +
@@ -1025,16 +1046,16 @@
         var has = function (v) { return v !== undefined && v !== null && v !== ''; };
         var t = [];
         // [label, text, number used to colour it]
-        if (has(r.signal)) t.push(['Signal', r.signal + ' dBm', Number(r.signal)]);
-        if (has(r.snr)) t.push(['SNR', r.snr + ' dB', Number(r.snr)]);
+        if (has(r.signal)) t.push(['Signal', dbm(r.signal), Number(r.signal)]);
+        if (has(r.snr)) t.push(['SNR', dec1(r.snr) + ' dB', Number(r.snr)]);
         if (has(mx.ccq) || has(r.ccq)) t.push(['CCQ', (has(r.ccq) ? r.ccq : mx.ccq) + '%', Number(has(r.ccq) ? r.ccq : mx.ccq)]);
-        if (has(r.noise)) t.push(['Noise', r.noise + ' dBm']);
+        if (has(r.noise)) t.push(['Noise', dbm(r.noise)]);
         if (has(r.txRate) || has(r.rxRate)) t.push(['PHY tx/rx', (r.txRate || '–') + '/' + (r.rxRate || '–')]);
         var top = mx.interfaces && mx.interfaces[0];
         if (top && has(top.rxBps)) { t.push(['↓ Down', bps(top.rxBps)]); t.push(['↑ Up', bps(top.txBps)]); }
         if (has(r.freq)) t.push(['Frequency', r.freq]);
         if (has(r.chanbw)) t.push(['Channel', r.chanbw + ' MHz']);
-        if (has(r.txpower)) t.push(['Tx power', r.txpower + ' dBm']);
+        if (has(r.txpower)) t.push(['Tx power', dbm(r.txpower)]);
         if (has(r.temp)) t.push(['Temp', r.temp + ' °C']);
         if (has(r.distance)) t.push(['Distance', r.distance + ' km']);
         if (has(r.availability)) t.push(['Availability', r.availability + '%']);
@@ -1086,12 +1107,12 @@
         var ccq = has(r.ccq) ? r.ccq : mx.ccq;
         var rows = [];
         if (dev.online === false) return [['Status', 'Offline']];
-        if (has(r.signal)) rows.push(['Signal', r.signal + ' dBm']);
-        if (has(r.snr)) rows.push(['SNR', r.snr + ' dB']);
+        if (has(r.signal)) rows.push(['Signal', dbm(r.signal)]);
+        if (has(r.snr)) rows.push(['SNR', dec1(r.snr) + ' dB']);
         if (has(ccq)) rows.push(['CCQ', ccq + '%']);
         if (has(r.txRate)) rows.push(['Rate', r.txRate + ' Mbps']);
         if (top && has(top.txBps)) rows.push(['Traffic sent', bps(top.txBps)]);
-        if (has(r.txpower)) rows.push(['Tx power', r.txpower + ' dBm']);
+        if (has(r.txpower)) rows.push(['Tx power', dbm(r.txpower)]);
         return rows.length ? rows : [['Data', 'Collecting…']];
     }
     function linkEnd(side, title, sub, mono, rows, monitored, openId, seenFrom) {
@@ -1100,7 +1121,7 @@
             (mono ? '<div class="muted mono">' + esc(mono) + '</div>' : '') +
             '<div class="link-end-tag ' + (monitored ? 'on' : 'off') + '">' + (monitored ? '● Monitored directly' : '○ Not monitored — numbers are as the ' + (seenFrom || 'other end').toLowerCase() + ' radio sees it') + '</div>' +
             (openId ? '<button type="button" class="btn-secondary btn-sm" data-open-id="' + esc(openId) + '">Open this end</button>' : '') +
-            '<dl class="link-end-data">' + rows.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>' +
+            '<dl class="link-end-data">' + rows.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt>' + ddVal(x[1]) + '</div>'; }).join('') + '</dl>' +
             '</section>';
     }
     // Both ends managed (paired): each end shows its own radio's live readings.
@@ -1119,7 +1140,7 @@
         var far = [];
         if (peer) far = endRows(peer);
         else {
-            if (has(r.remoteSignal)) far.push(['Signal', r.remoteSignal + ' dBm']);
+            if (has(r.remoteSignal)) far.push(['Signal', dbm(r.remoteSignal)]);
             if (has(r.remoteCcq)) far.push(['CCQ', r.remoteCcq + '%']);
             if (has(r.rxRate)) far.push(['Rate', r.rxRate + ' Mbps']);
             if (top && has(top.rxBps)) far.push(['Traffic sent', bps(top.rxBps)]);
@@ -1295,7 +1316,7 @@
         m = document.createElement('div');
         m.id = 'detail-modal';
         m.className = 'modal-overlay';
-        m.innerHTML = '<div class="modal detail-modal"><div class="modal-header"><strong>Device detail</strong><button class="close-btn" aria-label="Close">×</button></div><div class="modal-body" id="detail-modal-body"></div></div>';
+        m.innerHTML = '<div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title"><div class="modal-header"><strong id="detail-modal-title" tabindex="-1">Device detail</strong><button type="button" class="close-btn" aria-label="Close">×</button></div><div class="modal-body" id="detail-modal-body"></div></div>';
         document.body.appendChild(m);
         m.addEventListener('click', function (e) {
             var other = e.target.closest('[data-open-id]');
@@ -1312,9 +1333,31 @@
             onuFilter = e.target.value;
             var d = lastData && lastData.devices.find(function (x) { return x.id === detailId; });
             var tb = document.getElementById('onu-rows');
-            if (d && tb) tb.innerHTML = onuRows(d.metrics);
+            if (d && tb) { tb.innerHTML = onuRows(d.metrics); $('detail-modal-body')._html = null; }
         });
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDetail(); });
+        // Escape closes the top-most box: the "Tell customers" box first when it is open over the card.
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            if (document.getElementById('tell-dialog')) { closeTell(); return; }
+            if (m.style.display !== 'none' && m.style.display !== '') closeDetail();
+        });
+        // Tab and Shift+Tab go round the card only, like the "Are you sure?" box in app.js.
+        // Enter or Space on a customer row opens its signal history, like a click.
+        m.addEventListener('keydown', function (e) {
+            if (e.key === 'Tab') {
+                var items = Array.prototype.filter.call(m.querySelectorAll(FOCUSABLE), function (x) {
+                    return x.tabIndex >= 0 && !x.disabled && x.getClientRects().length;
+                });
+                if (!items.length) { e.preventDefault(); return; }
+                var first = items[0], last = items[items.length - 1], at = document.activeElement;
+                if (e.shiftKey && (at === first || !m.contains(at) || at.id === 'detail-modal-title')) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && (at === last || !m.contains(at))) { e.preventDefault(); first.focus(); }
+                return;
+            }
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var row = e.target.closest && e.target.closest('tr[data-sta-mac]');
+            if (row && row === e.target && row.dataset.staMac) { e.preventDefault(); toggleStationHistory(row); }
+        });
         m.addEventListener('toggle', connToggled, true);
         m.addEventListener('change', connChanged);
         m.addEventListener('input', connChanged);
@@ -1342,10 +1385,40 @@
         if (isSector) { if (adv.id !== id) adv = blankAdv(id); loadHistory(); }
         m.querySelector('.detail-modal').classList.toggle('wide', isLink || isSector || isOlt || isSwitchKind);
         m.querySelector('.modal-header strong').textContent = isLink ? 'Link detail' : (isSector ? 'Sector detail' : (isOlt ? 'OLT detail' : (isSwitchKind ? 'Switch detail' : 'Device detail')));
+        var wasOpen = m.style.display === 'flex';
         drawDetail(document.getElementById('detail-modal-body'), d);
         m.style.display = 'flex';
+        if (!wasOpen) {
+            // Remember where the user came from, and move the focus into the card.
+            var from = document.activeElement;
+            var fromId = from && from.closest ? from.closest('[data-id]') : null;
+            detailReturn = { el: from, id: fromId ? fromId.getAttribute('data-id') : id, cls: fromId ? fromId.className : '' };
+            var close = m.querySelector('.close-btn');
+            if (close) close.focus();
+        } else if (!m.contains(document.activeElement)) {
+            // "Open this end" swapped the card: the button that was pressed is gone.
+            m.querySelector('.close-btn').focus();
+        }
+    }
+    // Where the focus goes back to when the card closes. The card it was opened from may have been
+    // redrawn in the meantime, so it is looked up again by its data-id.
+    var detailReturn = null;
+    function returnFocus() {
+        var r = detailReturn;
+        detailReturn = null;
+        if (!r) return;
+        if (r.el && r.el !== document.body && document.contains(r.el) && r.el.focus) { r.el.focus(); return; }
+        var list = document.querySelectorAll('[data-id]'), pick = null;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].getAttribute('data-id') !== r.id || list[i].closest('#detail-modal')) continue;
+            if (list[i].className === r.cls) { pick = list[i]; break; }
+            if (!pick && list[i].matches('.live-card, .backhaul-card')) pick = list[i];
+        }
+        if (pick) pick.focus();
     }
     function closeDetail() {
+        var mo = document.getElementById('detail-modal');
+        var wasOpen = !!(mo && mo.style.display === 'flex');
         detailId = null;
         detailTab = 'overview';
         connOpen = false;
@@ -1354,8 +1427,8 @@
         if (pw) pw.value = '';
         adv = blankAdv();
         onuFilter = '';
-        var m = document.getElementById('detail-modal');
-        if (m) m.style.display = 'none';
+        if (mo) mo.style.display = 'none';
+        if (wasOpen) returnFocus();
     }
 
     // ----- "Needs attention" (rules shared with the Overview page: insights.js) -----
@@ -1370,11 +1443,11 @@
         if (devices.some(function (d) { return d.metrics && ((d.metrics.stations && d.metrics.stations.length) || (d.metrics.onus && d.metrics.onus.length)); })) loadSas();
         var items = attentionItems(devices);
         $('attention-count').textContent = items.length ? items.length + (items.length === 1 ? ' item' : ' items') : '';
-        $('attention-list').innerHTML = items.length
+        setHtml($('attention-list'), items.length
             ? items.slice(0, ATT_MAX).map(function (it) {
                 return '<li class="' + it.sev + '"><a class="att-link" href="/monitoring?open=' + encodeURIComponent(it.id) + (DEMO ? '&demo=1' : '') + '" data-id="' + esc(it.id) + '"><span class="att-dot" aria-hidden="true"></span><span class="att-what">' + esc(it.what) + '</span><span class="att-why">' + esc(it.why) + '</span></a></li>';
             }).join('') + (items.length > ATT_MAX ? '<li class="att-ok">and ' + (items.length - ATT_MAX) + ' more</li>' : '')
-            : '<li class="att-ok">Nothing needs attention — every reachable device, link and customer radio looks fine.</li>';
+            : '<li class="att-ok">Nothing needs attention — every reachable device, link and customer radio looks fine.</li>');
     }
 
     function provKey(d) { return d.provider || 'Unassigned'; }
@@ -1393,7 +1466,7 @@
         var html = tab('all', 'All providers', devices.length);
         providers.forEach(function (p) { html += tab(p, p, counts[p]); });
         if (unassigned) html += tab('Unassigned', 'Unassigned', unassigned);
-        el.innerHTML = html;
+        setHtml(el, html);
     }
 
     function render(data) {
@@ -1426,7 +1499,7 @@
 
         var grid = $('live-grid');
         if (!shown.length) {
-            grid.innerHTML = '<div class="empty-state"><p><strong>No devices yet.</strong></p><p class="muted">Add your router, ONU or tower equipment and it will show up here live.</p><a class="btn-primary" href="/add-device">➕ Add Device</a></div>';
+            setHtml(grid, '<div class="empty-state"><p><strong>No devices yet.</strong></p><p class="muted">Add your router, ONU or tower equipment and it will show up here live.</p><a class="btn-primary" href="/add-device">➕ Add Device</a></div>');
         } else {
             // Offline first, then by name.
             var list = shown.slice().sort(function (a, b) {
@@ -1437,7 +1510,8 @@
             var html = '';
             if (backhaul.length) html += '<div class="monitor-section-label">Backhaul links</div>' + backhaul.map(backhaulCard).join('');
             if (rest.length) html += (backhaul.length ? '<div class="monitor-section-label">Sectors &amp; devices</div>' : '') + rest.map(card).join('');
-            grid.innerHTML = html;
+            // Only redrawn when a number changed; the focused card keeps the focus (setHtml).
+            setHtml(grid, html);
         }
 
         if (detailId) {
@@ -1453,11 +1527,11 @@
         }
 
         var ev = $('event-list');
-        ev.innerHTML = data.events.length ? data.events.map(function (e) {
+        setHtml(ev, data.events.length ? data.events.map(function (e) {
             return '<tr><td><span class="mono">' + esc(new Date(e.t).toLocaleTimeString()) + '</span></td>' +
                 '<td>' + esc(e.name) + '</td><td><span class="mono">' + esc(e.ip) + '</span></td>' +
                 '<td>' + (e.online ? '<span class="status-badge healthy">● Came online</span>' : '<span class="status-badge critical">● Went offline</span>') + '</td></tr>';
-        }).join('') : '<tr><td colspan="4" class="muted">No events yet. Status changes will appear here.</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="muted">No events yet. Status changes will appear here.</td></tr>');
     }
 
     function setLive(ok, text) {

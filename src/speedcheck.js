@@ -158,6 +158,7 @@ const runLaptop = guard(async (opts) => {
   const paths = getSettings().paths, results = [];
   const pp = await drivers.pppoeActive();
   for (const p of paths) {
+    if (!p.url) continue; // no test file set for this path yet
     const r = await drivers.measure(p.url, { seconds: opts.seconds, streams: opts.streams, warmupMs: opts.warmupMs, cacheBust: p.key === 'intl' });
     const res = Object.assign({ key: p.key }, r);
     if (r.ok) res.rdns = await rdns(r.ip);
@@ -226,7 +227,7 @@ async function planRouter() {
   if (!s.port) throw new Error('Choose the port that faces your provider.');
   let version = 7, session = null;
   try { session = await openRouter(); version = await versionOf(session); } catch (e) { throw new Error('Could not read the main router (' + String((e && e.message) || 'error').slice(0, 60) + ').'); } finally { if (session) session.close(); }
-  const urls = await Promise.all(s.paths.map((p) => drivers.finalUrl(p.url)));
+  const urls = await Promise.all(s.paths.map((p) => (p.url ? drivers.finalUrl(p.url) : '')));
   const lines = model.routerScript({ version, port: s.port, user: acc.user, hosts: Array.from(new Set(urls.map(model.hostOf).filter(Boolean))) });
   return { ok: true, router: { id: d.id, name: d.name, ip: d.ip }, version, writeOn: provision.settings().allowWrite, commands: lines.map((l) => ({ cmd: l.cmd, why: l.why })), cleanup: model.cleanupScript(version) };
 }
@@ -238,7 +239,7 @@ const runRouter = guard(async (opts) => {
   if (!acc) throw new Error('Enter the PPPoE test account from your provider first.');
   if (!s.port) throw new Error('Choose the port that faces your provider.');
   const seconds = opts.seconds || 8, warmupMs = opts.warmupMs == null ? 1000 : opts.warmupMs, streams = opts.streams || 3;
-  const urls = await Promise.all(s.paths.map((p) => drivers.finalUrl(p.url)));
+  const urls = await Promise.all(s.paths.map((p) => (p.url ? drivers.finalUrl(p.url) : '')));
   const session = await openRouter(30000);
   let version = 7;
   const results = [];
@@ -256,7 +257,9 @@ const runRouter = guard(async (opts) => {
     }
     if (!up) throw new Error('The PPPoE test session did not come up. Check the test account and the port that faces the provider.');
     for (let i = 0; i < s.paths.length; i++) {
-      const p = s.paths[i], url = withNonce(urls[i], p.key === 'intl');
+      const p = s.paths[i];
+      if (!p.url) continue; // no test file set for this path yet
+      const url = withNonce(urls[i], p.key === 'intl');
       const fetchers = [];
       try {
         for (let k = 0; k < streams; k++) {

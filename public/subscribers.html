@@ -8,65 +8,10 @@
     <script src="/app.js"></script>
 </head>
 <body>
-    <!-- Sidebar -->
-    <aside class="sidebar">
-        <div class="brand">Tower<span class="mark">Desk</span></div>
-        <nav aria-label="Main">
-        <div class="nav-section">
-            <h4>Network</h4>
-            <ul>
-                <li><a href="/"><span class="nav-icon" aria-hidden="true">🏠</span>Overview</a></li>
-                <li><a href="/monitoring"><span class="nav-icon" aria-hidden="true">📡</span>Monitoring</a></li>
-                <li><a href="/map"><span class="nav-icon" aria-hidden="true">🗺️</span>Tower Map</a></li>
-                <li><a href="/alerts"><span class="nav-icon" aria-hidden="true">🚨</span>Alerts</a></li>
-                <li><a href="/remote"><span class="nav-icon" aria-hidden="true">🖥️</span>Remote Actions</a></li>
-                <li><a href="/add-device"><span class="nav-icon" aria-hidden="true">➕</span>Add Device</a></li>
-            </ul>
-        </div>
-        <div class="nav-section">
-            <h4>Customers</h4>
-            <ul>
-                <li><a href="/sas"><span class="nav-icon" aria-hidden="true">👥</span>SAS<span class="nav-count">200</span></a></li>
-                <li><a href="/plans"><span class="nav-icon" aria-hidden="true">📋</span>Plans</a></li>
-                <li><a href="/vouchers"><span class="nav-icon" aria-hidden="true">🎫</span>Vouchers</a></li>
-                <li><a href="/billing"><span class="nav-icon" aria-hidden="true">💳</span>Billing</a></li>
-                <li><a href="/invoices"><span class="nav-icon" aria-hidden="true">🧾</span>Invoices</a></li>
-                <li><a href="/tickets"><span class="nav-icon" aria-hidden="true">🛠️</span>Tickets</a></li>
-            </ul>
-        </div>
-        </nav>
-        <div class="user-card">
-            <div class="user-info">
-                <div class="avatar-sm">AD</div>
-                <div>
-                    <div class="user-name">Admin User</div>
-                    <div class="user-role">Super Admin</div>
-                </div>
-            </div>
-            <div class="user-stats">
-                <div class="stat"><div class="stat-val">2</div><div class="stat-label">Towers</div></div>
-                <div class="stat"><div class="stat-val">200</div><div class="stat-label">SAS</div></div>
-                <div class="stat"><div class="stat-val">12</div><div class="stat-label">Devices</div></div>
-            </div>
-            <div class="user-actions">
-                <button class="nav-link-btn"><span class="nav-icon">⚙️</span>Settings</button>
-                <button class="nav-link-btn"><span class="nav-icon">🚪</span>Sign Out</button>
-            </div>
-        </div>
-        <div class="upgrade-card">
-            <h5>Upgrade Infrastructure</h5>
-            <p>Unlock unlimited towers, real-time sync & advanced analytics.</p>
-            <button class="upgrade-btn">Upgrade Premium</button>
-            <p style="font-size:0.7rem; opacity:0.7; margin-top:8px;">Cluster Status: Optimal</p>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <!-- Topbar -->
     <header class="topbar">
-        <div class="left">
-            <div class="org-select">cards.admin.cr ▾</div>
-            <div class="plan-select">HRINS ▾</div>
-        </div>
         <div class="right">
             <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
             <button class="icon-btn" type="button" aria-label="Messages" title="Messages">💬</button>
@@ -279,6 +224,9 @@
                     '<div class="mono" style="color:var(--text-muted)">' + esc(st.name || '') + (st.name ? ' · ' : '') + esc(st.mac || st.serial || '') + (st.near ? ' (≈ MAC one step off)' : '') + (st.byName ? ' (matched by name)' : '') + '</div>';
             }
 
+            // Redraw a box only when its HTML changed, keeping focus and scroll (shared helper in app.js).
+            var setHtml = window.TowerDesk.setHtml;
+
             var shownList = [], openId = null;
             var demoQ = DEMO ? '&demo=1' : '';
 
@@ -289,7 +237,7 @@
                 $('top-card').hidden = !top.length;
                 if (!top.length) return;
                 var max = top[0].liveDownBps;
-                $('top-users').innerHTML = top.map(function (r) {
+                setHtml($('top-users'), top.map(function (r) {
                     var st = r.station;
                     return '<li><button type="button" class="top-row" data-id="' + esc(r.id) + '">' +
                         '<span class="top-name">' + esc(r.name) + ' <span class="muted mono">' + esc(r.username) + '</span></span>' +
@@ -297,7 +245,7 @@
                         '<span class="top-rate mono">↓ ' + esc(bps(r.liveDownBps)) + '</span>' +
                         '<span class="top-bar"><span style="width:' + Math.max(3, Math.round((r.liveDownBps / max) * 100)) + '%"></span></span>' +
                         '</button></li>';
-                }).join('');
+                }).join(''));
             }
 
             // Radios registered on a sector that no SAS user owns, and users online with no known
@@ -323,7 +271,7 @@
                             return '<li><button type="button" class="link-btn" data-id="' + esc(r.id) + '">' + esc(r.username) + '</button> <span class="mono muted">' + esc(r.mac || 'no MAC reported') + (r.framedIp ? ' · ' + esc(r.framedIp) : '') + '</span></li>';
                         }).join('') + (users.length > 12 ? '<li class="muted">and ' + (users.length - 12) + ' more</li>' : '') + '</ul>';
                 }
-                $('mismatch-body').innerHTML = html;
+                setHtml($('mismatch-body'), html);
             }
 
             // Everything about one subscriber in one place.
@@ -361,7 +309,7 @@
                 var r = (data.subscribers || []).find(function (x) { return x.id === id; });
                 if (!r) return;
                 openId = id;
-                $('sub-modal-body').innerHTML = detailHtml(r);
+                setHtml($('sub-modal-body'), detailHtml(r));
                 $('sub-modal').style.display = 'flex';
                 $('sub-modal').querySelector('.close-btn').focus();
             }
@@ -408,8 +356,8 @@
                 shownList = list;
                 renderTop();
                 renderMismatch();
-                if (openId) { var cur = (data.subscribers || []).find(function (x) { return x.id === openId; }); if (cur && !$('sub-modal-body').querySelector('.net-tools-out:not([hidden])')) $('sub-modal-body').innerHTML = detailHtml(cur); }
-                tbody.innerHTML = list.length ? list.map(function (r) {
+                if (openId) { var cur = (data.subscribers || []).find(function (x) { return x.id === openId; }); if (cur && !$('sub-modal-body').querySelector('.net-tools-out:not([hidden])')) setHtml($('sub-modal-body'), detailHtml(cur)); }
+                setHtml(tbody, list.length ? list.map(function (r) {
                     return '<tr class="row-click" data-id="' + esc(r.id) + '" tabindex="0">' +
                         '<td>' + (r.online
                             ? '<span class="status-badge healthy">● Online</span>'
@@ -422,7 +370,7 @@
                         '<td><span class="mono">↓ ' + bytes(r.bytesDown) + ' · ↑ ' + bytes(r.bytesUp) + '</span></td>' +
                         '<td><span class="mono">' + (r.online ? '↓ ' + bps(r.liveDownBps) + ' · ↑ ' + bps(r.liveUpBps) : '—') + '</span></td>' +
                         '</tr>';
-                }).join('') : '<tr><td colspan="8" class="muted" style="text-align:center">No subscribers match.</td></tr>';
+                }).join('') : '<tr><td colspan="8" class="muted" style="text-align:center">No subscribers match.</td></tr>');
             }
 
             function poll() {

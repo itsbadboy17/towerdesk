@@ -17,12 +17,13 @@
     // change any of them on the page.
     var DEFAULT_PATHS = [
         { key: 'ggc', name: 'GGC', about: 'Google cache: YouTube, Play Store', url: 'https://redirector.gvt1.com/edgedl/chrome/install/GoogleChromeStandaloneEnterprise64.msi', expectedMbps: null, addressList: '' },
-        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: 'https://static.xx.fbcdn.net/rsrc.php/yb/r/hLRJ1GG_y0J.ico', expectedMbps: null, addressList: '' },
-        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: 'https://download.microsoft.com/download/8/b/4/8b4addd8-e957-4dea-bdb8-c4e00af5b94b/NDP481-x86-x64-AllOS-ENU.exe', expectedMbps: null, addressList: '' },
-        { key: 'cloudflare', name: 'Cloudflare', about: 'Cloudflare network', url: 'https://speed.cloudflare.com/__down?bytes=200000000', expectedMbps: null, addressList: '' },
+        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: '', expectedMbps: null, addressList: '' },
+        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: '', expectedMbps: null, addressList: '' },
+        { key: 'cloudflare', name: 'Cloudflare', about: 'Cloudflare network', url: 'https://speed.cloudflare.com/__down?bytes=25000000', expectedMbps: null, addressList: '' },
         { key: 'intl', name: 'International', about: 'Not cached in Iraq', url: 'https://proof.ovh.net/files/100Mb.dat', expectedMbps: null, addressList: '' }
     ];
 
+    var CACHE = { ggc: 1, fna: 1, akamai: 1 };
     var URL_RE = /^https?:\/\/[^\s"'<>\\`]+$/i;
     var LIST_RE = /^[A-Za-z0-9._-]{1,40}$/;
     var IFACE_RE = /^[A-Za-z0-9._\/-]{1,32}$/;
@@ -40,7 +41,7 @@
         (paths || []).forEach(function (p) {
             var c = { key: String(p.key || ''), name: String(p.name || p.key || '').slice(0, 30), about: String(p.about || '').slice(0, 80) };
             var url = String(p.url || '').trim();
-            if (!URL_RE.test(url)) errors[c.key] = 'Use a web address that starts with http:// or https://.';
+            if (url && !URL_RE.test(url)) errors[c.key] = 'Use a web address that starts with http:// or https://.';
             c.url = url;
             var e = p.expectedMbps === undefined || p.expectedMbps === null || p.expectedMbps === '' ? null : Number(p.expectedMbps);
             if (e !== null && !(e > 0 && e <= 10000)) errors[c.key] = 'The expected speed is a number of Mb/s, or empty.';
@@ -60,25 +61,32 @@
     //   unconfirmed (the download did not come from where it should), failed.
     function verdict(paths, results) {
         var byKey = {}; (results || []).forEach(function (r) { byKey[r.key] = r; });
-        var good = (results || []).filter(function (r) { return r.ok && r.confirmed !== false; }).map(function (r) { return r.mbps; });
+        // Without an expected speed only the cache paths can be compared with each other: international and
+        // Cloudflare are normally slower than a local cache, which is not a fault.
+        var good = (results || []).filter(function (r) { return r.ok && r.confirmed !== false && CACHE[r.key]; });
         var rows = (paths || []).map(function (p) {
             var r = byKey[p.key];
             var row = { key: p.key, name: p.name, mbps: r && r.ok ? roundMbps(r.mbps) : null, expected: p.expectedMbps, state: 'ok', note: '' };
+            if (!p.url) { row.state = 'skipped'; row.note = 'No test file set yet'; return row; }
             if (!r || !r.ok) { row.state = 'failed'; row.note = (r && r.error) || 'Could not download'; return row; }
             if (r.confirmed === false) { row.state = 'unconfirmed'; row.note = 'The file did not come from the ' + p.name + ' path'; return row; }
             if (p.expectedMbps) { if (r.mbps < p.expectedMbps * 0.8) { row.state = 'low'; row.note = 'Below the ' + roundMbps(p.expectedMbps) + ' Mb/s it should get'; } }
             else {
-                var others = good.filter(function (x) { return x !== r.mbps; });
-                if (others.length >= 2 && r.mbps < median(others) * 0.5) { row.state = 'below-others'; row.note = 'Far below the other paths'; }
+                var others = good.filter(function (x) { return x.key !== r.key; }).map(function (x) { return x.mbps; });
+                if (CACHE[p.key] && others.length >= 1) { if (r.mbps < median(others) * 0.5) { row.state = 'below-others'; row.note = 'Far below the other cache paths'; } }
+                else { row.state = 'measured'; row.note = 'Enter the speed your provider gives to judge it'; }
             }
             return row;
         });
         var low = rows.filter(function (r) { return r.state === 'low' || r.state === 'below-others'; });
         var unsure = rows.filter(function (r) { return r.state === 'failed' || r.state === 'unconfirmed'; });
+        var skipped = rows.filter(function (r) { return r.state === 'skipped'; });
+        var unjudged = rows.filter(function (r) { return r.state === 'measured'; });
         var overall, sentence;
         if (low.length) { overall = 'provider-low'; sentence = low.map(function (r) { return r.name; }).join(', ') + (low.length === 1 ? ' is' : ' are') + ' too slow on the test connection. That is on the provider side: call your provider with this result.'; }
         else if (unsure.length) { overall = 'unclear'; sentence = 'Not every path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + '). The rest are at full speed.'; }
-        else { overall = 'provider-ok'; sentence = 'Every path is at full speed. The provider side is fine: the problem is in your network or at the customer.'; }
+        else if (unjudged.length) { overall = 'unjudged'; sentence = 'No problem found on the paths that could be judged. ' + unjudged.map(function (r) { return r.name; }).join(', ') + (unjudged.length === 1 ? ' was' : ' were') + ' measured, but need the speed your provider gives to say whether that is right: ask your provider and enter it in the settings below.'; }
+        else { overall = 'provider-ok'; sentence = (skipped.length ? 'Every path that was checked is at full speed' : 'Every path is at full speed') + '. The provider side is fine: the problem is in your network or at the customer.' + (skipped.length ? ' Not checked (no test file set): ' + skipped.map(function (r) { return r.name; }).join(', ') + '.' : ''); }
         return { rows: rows, overall: overall, sentence: sentence };
     }
 
@@ -88,10 +96,10 @@
         var when = run.at ? new Date(run.at).toLocaleString(ar ? 'ar-IQ' : 'en-GB') : '';
         var head = ar ? 'فحص السرعة (' + (run.mode === 'router' ? 'من الراوتر' : 'من اللابتوب') + ') ' + when : 'Speed check (' + (run.mode === 'router' ? 'router' : 'laptop') + ') ' + when;
         var lines = v.rows.map(function (r) {
-            var val = r.mbps === null ? (ar ? 'فشل' : 'failed') : r.mbps + ' Mb/s';
-            return '• ' + r.name + ': ' + val + (r.expected ? ' / ' + roundMbps(r.expected) : '') + (r.state === 'ok' ? ' ✓' : ' ✗');
+            var val = r.state === 'skipped' ? (ar ? 'لم يُحدَّد ملف' : 'not set') : r.mbps === null ? (ar ? 'فشل' : 'failed') : r.mbps + ' Mb/s';
+            return '• ' + r.name + ': ' + val + (r.expected ? ' / ' + roundMbps(r.expected) : '') + (r.state === 'ok' ? ' ✓' : r.state === 'measured' || r.state === 'skipped' ? '' : ' ✗');
         });
-        var verdictLine = ar ? ({ 'provider-ok': 'كل المسارات بالسرعة الكاملة. جهة المزوّد سليمة.', 'provider-low': 'مسار أو أكثر أبطأ من المطلوب على خط الاختبار: المشكلة من جهة المزوّد.', unclear: 'لم يمكن فحص كل المسارات.' })[v.overall] : v.sentence;
+        var verdictLine = ar ? ({ 'provider-ok': 'كل المسارات بالسرعة الكاملة. جهة المزوّد سليمة.', 'provider-low': 'مسار أو أكثر أبطأ من المطلوب على خط الاختبار: المشكلة من جهة المزوّد.', unclear: 'لم يمكن فحص كل المسارات.', unjudged: 'تم القياس، لكن بعض المسارات تحتاج السرعة المفروضة من المزوّد للحكم عليها.' })[v.overall] : v.sentence;
         return [head].concat(lines, [verdictLine]).join('\n');
     }
 

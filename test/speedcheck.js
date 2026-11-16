@@ -7,7 +7,8 @@ const M = require('../public/speedcheck-model.js');
 let fails = 0;
 async function check(name, fn) { try { await fn(); console.log('pass  ' + name); } catch (e) { fails++; console.log('FAIL  ' + name + '\n      ' + e.message); } }
 
-const P = (over) => M.DEFAULT_PATHS.map((p) => Object.assign({}, p, (over || {})[p.key] || {}));
+// Every path with a test file (two defaults ship empty until confirmed on a real line).
+const P = (over) => M.DEFAULT_PATHS.map((p) => Object.assign({}, p, { url: p.url || 'https://files.example.test/' + p.key + '.bin' }, (over || {})[p.key] || {}));
 const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: true }, extra || {});
 
 (async () => {
@@ -36,11 +37,20 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'low');
     assert.strictEqual(v.overall, 'provider-low'); assert.ok(/Akamai/.test(v.sentence));
   });
-  await check('without expected speeds: a path far below the others stands out', () => {
+  await check('without expected speeds: a cache path far below the other caches stands out', () => {
     const v = M.verdict(P(), [R('ggc', 15), R('fna', 14.8), R('akamai', 4), R('cloudflare', 15.2), R('intl', 14.9)]);
     assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'below-others');
     assert.strictEqual(v.overall, 'provider-low');
-    const all = M.verdict(P(), [R('ggc', 15), R('fna', 14.8), R('akamai', 15), R('cloudflare', 15.2), R('intl', 14.9)]);
+  });
+  await check('without expected speeds: international slower than the cache is normal, not a provider fault', () => {
+    const v = M.verdict(P(), [R('ggc', 33), R('fna', 30), R('akamai', 31), R('cloudflare', 0.6), R('intl', 1.8)]);
+    assert.strictEqual(v.rows.find((r) => r.key === 'intl').state, 'measured');
+    assert.strictEqual(v.rows.find((r) => r.key === 'cloudflare').state, 'measured');
+    assert.strictEqual(v.overall, 'unjudged'); assert.ok(/provider gives/.test(v.sentence));
+  });
+  await check('with every expected speed met, the provider side is fine', () => {
+    const paths = P({ ggc: { expectedMbps: 15 }, fna: { expectedMbps: 15 }, akamai: { expectedMbps: 15 }, cloudflare: { expectedMbps: 15 }, intl: { expectedMbps: 1.8 } });
+    const all = M.verdict(paths, [R('ggc', 15), R('fna', 14.8), R('akamai', 15), R('cloudflare', 15.2), R('intl', 1.75)]);
     assert.strictEqual(all.overall, 'provider-ok'); assert.ok(/customer|your network/i.test(all.sentence));
   });
   await check('a download from an unconfirmed place is never blamed on the provider', () => {
@@ -48,6 +58,13 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     const v = M.verdict(paths, [R('ggc', 15), R('fna', 15), R('akamai', 3, { confirmed: false }), R('cloudflare', 15), R('intl', 15)]);
     assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'unconfirmed');
     assert.notStrictEqual(v.overall, 'provider-low');
+  });
+  await check('a path with no test file yet is shown as not set, and does not spoil the verdict', () => {
+    const paths = P({ fna: { url: '' }, cloudflare: { expectedMbps: 15 }, intl: { expectedMbps: 15 } });
+    const v = M.verdict(paths, [R('ggc', 15), R('akamai', 15), R('cloudflare', 15), R('intl', 15)]);
+    assert.strictEqual(v.rows.find((r) => r.key === 'fna').state, 'skipped');
+    assert.strictEqual(v.overall, 'provider-ok'); assert.ok(/FNA/.test(v.sentence));
+    assert.ok(M.validatePaths(paths).ok);
   });
   await check('a failed download says so and is not counted as slow', () => {
     const v = M.verdict(P(), [R('ggc', 15), { key: 'fna', ok: false, error: 'refused' }, R('akamai', 15), R('cloudflare', 15), R('intl', 15)]);
@@ -147,7 +164,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.ok(S.inList('10.20.5.9', list)); assert.ok(S.inList('185.60.216.35', list)); assert.ok(!S.inList('8.8.8.8', list)); assert.ok(!S.inList('', list));
   });
   await check('a laptop run marks a download outside its address list as not confirmed', async () => {
-    S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fbcdn/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
+    S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fna/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
     S.setSettings({ paths: P({ fna: { addressList: 'FNA' }, ggc: { addressList: 'GGC' } }) });
     const run = await S.runLaptop();
     assert.strictEqual(run.onPppoe, true);
@@ -160,7 +177,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
   const devices = require('../src/devices');
   const provision = require('../src/provision');
   const gw = devices.add({ name: 'Main', type: 'mikrotik', ip: '10.0.0.1', method: 'mikrotik', username: 'admin', password: 'x' }, { ok: true });
-  S.setSettings({ routerId: gw.id, port: 'ether1', paths: M.DEFAULT_PATHS });
+  S.setSettings({ routerId: gw.id, port: 'ether1', paths: P() });
   function fakeRouter(o) {
     o = o || {};
     const st = { log: [], items: [], clock: 0, fetching: 0, running: !o.neverUp };

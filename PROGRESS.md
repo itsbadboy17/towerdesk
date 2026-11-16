@@ -218,6 +218,15 @@ Not done: the phone app (left out on purpose); airOS radios cannot report neighb
 - Tested: test/provision.js (flow), test/macreach.js (candidates, facingPort, look), test/neighbors.js (ownerIndex); by hand on the GNS3 lab: Slave listed a brand-new CHR by itself and the preview reached "Run it" (not run).
 - GNS3 lab: the GNS3 VM has no KVM on this PC, so both MikroTik templates now carry `-machine accel=tcg` (a new MikroTik node starts). See lab/README.md.
 
+## Critique + audit fixes, shared menu, Speed check (features branch)
+- Impeccable critique of the status board (21/36) and technical audit (12/20) run by hand (plugin not loaded in that session); owner chose "everything, Arabic first, fixes before the speed check".
+- Overview: no English left in Arabic, numbers isolated LTR, customer impact per broken device (impact-model), two-line phone layout, strip agrees with board, empty columns dropped, "undefined" in Recent changes fixed, Status report dialog focus/Escape, board styles in public/overview.css so Design B works.
+- Live pages: one shared `TowerDesk.setHtml` (app.js) redraws only on change and keeps focus/scroll (Overview, Monitoring, SAS, Topology, Alerts); device dialog has dialog role, focus trap and return; station rows work with Enter/Space; dBm rounded and isolated in RTL.
+- Styles: --on-accent/--on-success/--on-warning/--on-danger, --series-2, --lab tokens in all three looks; every measured contrast >= 4.5:1; card titles are h2; ~70 dead selectors removed; Inter dropped.
+- One side menu for every page, built in app.js from a single list (pages keep an empty <aside>); the fake org/plan dropdowns and the "Upgrade" box are gone.
+- Speed check (docs/superpowers/specs/2026-11-16-speed-check-design.md, plan in docs/superpowers/plans/): laptop mode and router mode, five paths, optional expected speeds, path proof by address list, history of 50. FNA and Akamai ship with no test file (the guessed ones were 404): to be filled once confirmed on a tower line. Without expected speeds only cache paths are compared with each other.
+- Tested: npm test (test/speedcheck.js, 30 checks with a paced fake server and a fake RouterOS); real laptop run from this PC (GGC 33 Mb/s, international 1.8 Mb/s). NOT done: router mode against a real PPPoE server (planned in the GNS3 lab), FNA/Akamai test files, server-side cause of the odd change entries from neighbors.js (guarded on the page only).
+
 ## Control-room design (features branch)
 - Owner: the UI "looks AI-built". Chosen direction: A, control room. public/control-room.css loads after app.css for Design A (app.js writes the link in the head, so no flash): neutral graphite instead of teal, one blue accent, flat panels with hairlines and 4px corners, monospace numbers, small uppercase panel labels, dense rows, status as dot + word, the tile row becomes one status strip, flat "Needs attention" rows.
 - Overview: one status board (every device on a line, broken first, reason under the name, signal/traffic/customers/CPU/for) with All / Problems; the separate tiles, uplinks and sectors tables are gone. Top users and Recent changes sit side by side.

@@ -46,6 +46,53 @@
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.design = design;
 
+    // ----- Redrawing without losing the user's place -----
+    // The page redraws parts of itself every few seconds. Writing innerHTML replaces every element
+    // inside, so the keyboard focus would drop to the page and scrolled boxes would jump back.
+    // setHtml() skips the write when the HTML is the same as last time. When it changed, it finds
+    // the element that had the focus in the new HTML (by its first data-* attribute, its id or its
+    // link) and focuses it again, and puts scrolled boxes back where they were.
+    var FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+    function focusKeyIn(box) {
+        var a = document.activeElement;
+        if (!a || a === box || !box.contains(a)) return null;
+        for (var i = 0; i < a.attributes.length; i++) {
+            var at = a.attributes[i];
+            if (at.name.indexOf('data-') === 0 && at.value) return { name: at.name, value: at.value };
+        }
+        if (a.id) return { name: 'id', value: a.id };
+        if (a.getAttribute('href')) return { name: 'href', value: a.getAttribute('href') };
+        return { index: Array.prototype.indexOf.call(box.querySelectorAll(FOCUSABLE), a) };
+    }
+    function findKeyIn(box, key) {
+        if (key.index !== undefined) return key.index < 0 ? null : box.querySelectorAll(FOCUSABLE)[key.index] || null;
+        var list = box.querySelectorAll('[' + key.name + ']');
+        for (var i = 0; i < list.length; i++) if (list[i].getAttribute(key.name) === key.value) return list[i];
+        return null;
+    }
+    // Scrolled boxes inside are told apart by tag + class and how many came before with the same.
+    function scrollMarks(box, put) {
+        var count = {}, all = box.getElementsByTagName('*'), marks = [];
+        for (var i = 0; i < all.length; i++) {
+            var k = all[i].tagName + '.' + all[i].getAttribute('class');
+            count[k] = (count[k] || 0) + 1;
+            if (put) { var m = put[k + '#' + count[k]]; if (m) { all[i].scrollTop = m.top; all[i].scrollLeft = m.left; } }
+            else if (all[i].scrollTop || all[i].scrollLeft) marks.push({ id: k + '#' + count[k], top: all[i].scrollTop, left: all[i].scrollLeft });
+        }
+        return marks;
+    }
+    window.TowerDesk.setHtml = function setHtml(box, html) {
+        if (!box || box._html === html) return false;
+        var key = focusKeyIn(box), marks = scrollMarks(box), top = box.scrollTop, left = box.scrollLeft;
+        box.innerHTML = html;
+        box._html = html;
+        if (marks.length) { var put = {}; marks.forEach(function (m) { put[m.id] = m; }); scrollMarks(box, put); }
+        box.scrollTop = top; box.scrollLeft = left;
+        if (key) { var again = findKeyIn(box, key); if (again && again.focus) again.focus({ preventScroll: true }); }
+        return true;
+    };
+
+
     // ----- Language / direction -----
     function applyLang(lang) {
         lang = lang === 'ar' ? 'ar' : 'en';
@@ -77,13 +124,14 @@
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>',
         menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        speed: '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.2"/>',
         search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
         topology: '<rect x="9" y="2.5" width="6" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.2"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.2"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/>'
     };
     var NAV_ICON = {
         '/': 'overview', '/monitoring': 'monitoring', '/topology': 'topology', '/map': 'map', '/alerts': 'alerts',
         '/remote': 'remote', '/add-device': 'add', '/sas': 'users', '/plans': 'plans',
-        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote'
+        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/speedcheck': 'speed'
     };
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.icon = function (name) { return ICONS[name] ? svgIcon(ICONS[name]) : ''; };
@@ -111,28 +159,30 @@
         if (bell) { bell.innerHTML = svgIcon(ICONS.bell); bell.classList.add('icon-btn'); }
     }
 
-    // Pages added after the sidebar markup was written are linked from here, so the thirteen page
-    // files do not each need editing.
-    function addNavLinks() {
-        var after = document.querySelector('.nav-section a[href="/monitoring"]');
-        if (after && !document.querySelector('.nav-section a[href="/topology"]')) {
-            var li = document.createElement('li');
-            li.innerHTML = '<a href="/topology"><span class="nav-icon" aria-hidden="true"></span>Topology</a>';
-            after.parentNode.parentNode.insertBefore(li, after.parentNode.nextSibling);
+    // ----- The side menu and the top bar, the same on every page -----
+    // Pages carry an empty <aside class="sidebar"> and a top bar with only the bell and the avatar; the menu is
+    // built here from one list, so a new page is added in one place. Old pages that are no longer in the menu
+    // (map, remote, plans, vouchers, billing, invoices, tickets) stay reachable by their address.
+    var NAV = [
+        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device']] },
+        { title: 'Customers', links: [['/sas', 'SAS'], ['/finance', 'Finance']] }
+    ];
+    function renderFrame() {
+        var side = document.querySelector('aside.sidebar');
+        if (side && !side.querySelector('nav')) {
+            side.innerHTML = '<div class="brand">Tower<span class="mark">Desk</span></div>' +
+                '<nav aria-label="Main">' + NAV.map(function (sec) {
+                    return '<div class="nav-section"><h4>' + sec.title + '</h4><ul>' + sec.links.map(function (l) {
+                        return '<li><a href="' + l[0] + '"><span class="nav-icon" aria-hidden="true"></span>' + l[1] + '</a></li>';
+                    }).join('') + '</ul></div>';
+                }).join('') + '</nav>' +
+                '<div class="user-card"><div class="user-info"><div class="avatar-sm" aria-hidden="true">TD</div><div><div class="user-name">TowerDesk</div><div class="user-role"></div></div></div>' +
+                '<div class="user-actions"><a class="nav-link-btn" href="/settings"><span class="nav-icon" aria-hidden="true"></span>Settings</a>' +
+                '<button class="nav-link-btn" type="button"><span class="nav-icon" aria-hidden="true"></span>Sign Out</button></div></div>';
         }
-        var addDev = document.querySelector('.nav-section a[href="/add-device"]');
-        if (addDev && !document.querySelector('.nav-section a[href="/provision"]')) {
-            var pv = document.createElement('li');
-            pv.innerHTML = '<a href="/provision"><span class="nav-icon" aria-hidden="true"></span>Set up a device</a>';
-            addDev.parentNode.parentNode.insertBefore(pv, addDev.parentNode.nextSibling);
-        }
-        // Finance sits under Customers, after SAS (shown to admins only: see the role handling below).
-        var sas = document.querySelector('.nav-section a[href="/sas"]');
-        if (sas && !document.querySelector('.nav-section a[href="/finance"]')) {
-            var fi = document.createElement('li');
-            fi.innerHTML = '<a href="/finance"><span class="nav-icon" aria-hidden="true"></span>Finance</a>';
-            sas.parentNode.parentNode.insertBefore(fi, sas.parentNode.nextSibling);
-        }
+        // The org and plan "dropdowns" in old page markup did nothing: they are not shown.
+        var left = document.querySelector('.topbar > .left');
+        if (left) left.parentNode.removeChild(left);
     }
 
     // Arabic interface text lives in /i18n.js and is fetched only when Arabic is chosen.
@@ -148,7 +198,7 @@
 
     function init() {
         var body = document.body;
-        addNavLinks();
+        renderFrame();
         applyIcons();
         var sidebar = document.querySelector('.sidebar');
         var topbar = document.querySelector('.topbar');
@@ -371,6 +421,8 @@
                 if (role !== 'admin') hide('a[href="/settings"], a[href="/finance"]');
                 if (role === 'viewer') hide('a[href="/add-device"], a[href="/provision"]');
                 window.TowerDesk.role = role;
+                var roleEl = document.querySelector('.user-card .user-role');
+                if (roleEl) roleEl.textContent = { admin: 'Admin', tech: 'Technician', viewer: 'Viewer' }[role] || '';
                 // Quick search (Ctrl+K) on every page except the sign-in page.
                 if (location.pathname !== '/login' && !document.getElementById('td-qs')) { var qs = document.createElement('script'); qs.id = 'td-qs'; qs.src = '/quick-search.js'; document.head.appendChild(qs); }
                 return s;
@@ -435,7 +487,7 @@
             wrap.setAttribute('tabindex', '0');
             wrap.setAttribute('role', 'region');
             var card = wrap.closest('.card');
-            var heading = card && card.querySelector('.card-header h3');
+            var heading = card && card.querySelector('.card-header h2, .card-header h3');
             wrap.setAttribute('aria-label', heading ? heading.textContent.trim() : 'Table');
         });
     }

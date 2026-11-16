@@ -6,54 +6,12 @@
     <title>Overview - TowerDesk ISP Dashboard</title>
     <link rel="stylesheet" href="/app.css">
     <script src="/app.js"></script>
+    <link rel="stylesheet" href="/overview.css">
 </head>
 <body>
-    <aside class="sidebar">
-        <div class="brand">Tower<span class="mark">Desk</span></div>
-        <nav aria-label="Main">
-        <div class="nav-section">
-            <h4>Network</h4>
-            <ul>
-                <li><a href="/"><span class="nav-icon" aria-hidden="true">🏠</span>Overview</a></li>
-                <li><a href="/monitoring"><span class="nav-icon" aria-hidden="true">📡</span>Monitoring</a></li>
-                <li><a href="/map"><span class="nav-icon" aria-hidden="true">🗺️</span>Tower Map</a></li>
-                <li><a href="/alerts"><span class="nav-icon" aria-hidden="true">🚨</span>Alerts</a></li>
-                <li><a href="/remote"><span class="nav-icon" aria-hidden="true">🖥️</span>Remote Actions</a></li>
-                <li><a href="/add-device"><span class="nav-icon" aria-hidden="true">➕</span>Add Device</a></li>
-            </ul>
-        </div>
-        <div class="nav-section">
-            <h4>Customers</h4>
-            <ul>
-                <li><a href="/sas"><span class="nav-icon" aria-hidden="true">👥</span>SAS<span class="nav-count">200</span></a></li>
-                <li><a href="/plans"><span class="nav-icon" aria-hidden="true">📋</span>Plans</a></li>
-                <li><a href="/vouchers"><span class="nav-icon" aria-hidden="true">🎫</span>Vouchers</a></li>
-                <li><a href="/billing"><span class="nav-icon" aria-hidden="true">💳</span>Billing</a></li>
-                <li><a href="/invoices"><span class="nav-icon" aria-hidden="true">🧾</span>Invoices</a></li>
-                <li><a href="/tickets"><span class="nav-icon" aria-hidden="true">🛠️</span>Tickets</a></li>
-            </ul>
-        </div>
-        </nav>
-        <div class="user-card">
-            <div class="user-info">
-                <div class="avatar-sm">AD</div>
-                <div>
-                    <div class="user-name">Admin User</div>
-                    <div class="user-role">Super Admin</div>
-                </div>
-            </div>
-            <div class="user-actions">
-                <a class="nav-link-btn" href="/settings"><span class="nav-icon" aria-hidden="true">⚙️</span>Settings</a>
-                <button class="nav-link-btn" type="button"><span class="nav-icon" aria-hidden="true">🚪</span>Sign Out</button>
-            </div>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <header class="topbar">
-        <div class="left">
-            <div class="org-select">cards.admin.cr ▾</div>
-            <div class="plan-select">HRINS ▾</div>
-        </div>
         <div class="right">
             <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
             <div class="avatar">TD</div>
@@ -71,30 +29,30 @@
 
         <div class="source-banner warn" id="net-banner" role="status" hidden><strong>Can't reach the tower network<span id="net-banner-nets"></span>.</strong> Nothing on it answered — if you connect through a VPN, check that it is open. Those devices' status is unknown until the network is back.</div>
 
-        <div class="kpi-grid" aria-label="The network right now">
-            <div class="kpi-card"><div class="kpi-head"><h3>Devices</h3></div><div class="kpi-value" id="ov-devices">–</div><div class="kpi-change muted" id="ov-devices-sub">&nbsp;</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Problems</h3></div><div class="kpi-value" id="ov-problems">–</div><div class="kpi-change muted" id="ov-problems-sub">&nbsp;</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Subscribers online</h3></div><div class="kpi-value" id="ov-subs">–</div><div class="kpi-change muted" id="ov-subs-sub">From SAS</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Customer traffic</h3></div><div class="kpi-value" id="ov-traffic">–</div><div class="kpi-change muted" title="What customers are using right now, added up over all your sectors (download + upload).">all sectors, now</div></div>
-            <div class="kpi-card"><div class="kpi-head"><h3>Customer radios</h3></div><div class="kpi-value" id="ov-radios">–</div><div class="kpi-change muted" id="ov-radios-sub">on sectors</div></div>
+        <div class="kpi-grid ov-strip" aria-label="The network right now">
+            <div class="kpi-card"><div class="kpi-head"><p class="kpi-label">Devices</p></div><div class="kpi-value" id="ov-devices">–</div><div class="kpi-change muted" id="ov-devices-sub">&nbsp;</div></div>
+            <div class="kpi-card"><div class="kpi-head"><p class="kpi-label">Problems</p></div><div class="kpi-value" id="ov-problems">–</div><div class="kpi-change muted" id="ov-problems-sub">&nbsp;</div></div>
+            <div class="kpi-card"><div class="kpi-head"><p class="kpi-label">Subscribers online</p></div><div class="kpi-value" id="ov-subs">–</div><div class="kpi-change muted" id="ov-subs-sub">From SAS</div></div>
+            <div class="kpi-card" id="ov-traffic-card" hidden><div class="kpi-head"><p class="kpi-label">Customer traffic</p></div><div class="kpi-value" id="ov-traffic">–</div><div class="kpi-change muted" title="What customers are using right now, added up over all your sectors (download + upload).">all sectors, now</div></div>
+            <div class="kpi-card" id="ov-radios-card" hidden><div class="kpi-head"><p class="kpi-label">Customer radios</p></div><div class="kpi-value" id="ov-radios">–</div><div class="kpi-change muted" id="ov-radios-sub">on sectors</div></div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>Status board</h3><span class="card-actions"><span class="cr-filter" role="group" aria-label="Show"><button type="button" data-ovf="all" aria-pressed="true">All</button><button type="button" data-ovf="problems" aria-pressed="false">Problems</button></span></span></div>
+            <div class="card-header"><div class="ov-title"><h2>Status board</h2><span class="ov-updated muted" id="ov-updated"></span></div><span class="card-actions"><span class="cr-filter" role="group" aria-label="Show"><button type="button" data-ovf="all" aria-pressed="true">All</button><button type="button" data-ovf="problems" aria-pressed="false">Problems</button></span></span></div>
             <div class="table-wrap"><table class="cr-board">
-                <thead><tr><th><span class="sr-only">State</span></th><th>Device</th><th class="hide-sm">Address</th><th class="num">Signal</th><th class="num">Traffic</th><th class="num hide-sm">Customers</th><th class="num hide-sm">CPU</th><th class="num hide-sm">For</th></tr></thead>
-                <tbody id="ov-board"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
+                <thead id="ov-board-head"><tr><th><span class="sr-only">State</span></th><th>Device</th><th class="hide-sm">Address</th><th class="num">Traffic</th><th class="num hide-sm">Customers</th><th class="num hide-sm">For</th></tr></thead>
+                <tbody id="ov-board"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
             </table></div>
         </div>
 
         <div class="cr-cols">
         <div class="card" id="ov-top-card" hidden>
-            <div class="card-header"><h3>Top users right now</h3><span class="card-actions"><a href="/sas">Open SAS</a></span></div>
+            <div class="card-header"><h2>Top users right now</h2><span class="card-actions"><a href="/sas">Open SAS</a></span></div>
             <div class="card-body"><ol class="top-users" id="ov-top"></ol></div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>Recent changes</h3><span class="card-actions" title="Customers joining or leaving a sector, devices added or removed, and radio settings changed through TowerDesk. Devices going online or offline are not listed here, so closing your VPN does not fill this list.">Customers and setup, since TowerDesk was opened</span></div>
+            <div class="card-header"><h2>Recent changes</h2><span class="card-actions" title="Customers joining or leaving a sector, devices added or removed, and radio settings changed through TowerDesk. Devices going online or offline are not listed here, so closing your VPN does not fill this list.">Customers and setup, since TowerDesk was opened</span></div>
             <div class="card-body"><ul class="mismatch-list" id="ov-events"><li class="muted">Loading…</li></ul></div>
         </div>
         </div>
@@ -106,66 +64,153 @@
     <script>
         (function () {
             'use strict';
-            var F = window.TowerDesk.fmt, I = window.TowerDesk.insights, esc = F.esc;
+            var F = window.TowerDesk.fmt, I = window.TowerDesk.insights, IM = window.TowerDesk.impactModel, esc = F.esc;
             var DEMO = !!window.TowerDesk.demo;
             var Q = DEMO ? '&demo=1' : '';
             var $ = function (id) { return document.getElementById(id); };
+            var root = document.documentElement;
             var sas = { byMac: {}, data: null, at: 0 };
 
             function known(d) { return !d.unreachable && d.online !== null && d.online !== undefined; }
             function upOf(list) { return list.filter(function (d) { return d.online === true && !d.unreachable; }).length; }
+            function isAr() { return root.lang === 'ar'; }
+            // A number with a unit or a sign ("-65 dBm", "4 Mbps", "5/6", an IP) kept left to right inside Arabic text.
+            function ltr(v) { return '<bdi dir="ltr">' + esc(v) + '</bdi>'; }
+            function readPref(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+            function writePref(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
+            function plural(n, word) { return IM ? IM.plural(n, word) : n + ' ' + word + (n === 1 ? '' : 's'); }
+
+            // Write HTML only when it changed, so a refresh every 10 s does not throw away the keyboard focus
+            // (shared helper in app.js).
+            var write = window.TowerDesk.setHtml;
 
             // The status board: every device on one line, the broken ones first. A line opens the device.
-            var filter = 'all', lastBoard = null;
+            var filter = readPref('td-ov-filter') === 'problems' ? 'problems' : 'all', lastBoard = null;
             function pct(v) { return v == null || isNaN(v) ? null : Math.round(Number(v)); }
+            // How long: "20h 12m" in English, "20 س 12 د" in Arabic (the board is drawn again when the language changes).
             function sinceText(iso) {
                 if (!iso) return '';
+                var u = isAr() ? { m: ' د', h: ' س', d: ' ي' } : { m: 'm', h: 'h', d: 'd' };
                 var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-                return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h';
+                if (isNaN(m)) return '';
+                return m < 60 ? m + u.m : m < 1440 ? Math.floor(m / 60) + u.h + ' ' + (m % 60) + u.m : Math.floor(m / 1440) + u.d + ' ' + Math.floor((m % 1440) / 60) + u.h;
             }
             var ROLE = { backhaul: 'Backhaul', sector: 'Sector' };
             var TYPE = { mikrotik: 'MikroTik', cisco: 'Cisco', switch: 'Switch', ubnt: 'Ubiquiti', mimosa: 'Mimosa', tplink: 'TP-Link', onu: 'ONU', olt: 'OLT', other: 'Device' };
             var STATE_TEXT = { down: 'Down', warn: 'Needs a look', unknown: 'Not checked', maint: 'In maintenance', ok: 'Fine' };
+            var RANK = { down: 0, warn: 1, unknown: 2, maint: 3, ok: 4 };
             function tone(v, good, bad) { return v == null ? '' : v >= good ? 'ok' : v >= bad ? 'warn' : 'bad'; }
             function dash() { return '<span class="muted">–</span>'; }
-            function board(devices, items) {
-                lastBoard = { devices: devices, items: items };
+
+            // One ranking for the board and the Problems tile, so the two always agree.
+            function rank(devices, items) {
                 var why = {};
                 items.forEach(function (it) { if (it.id && !why[it.id]) why[it.id] = it; });
-                var rows = devices.map(function (d) {
+                return devices.map(function (d) {
                     var it = why[d.id], mx = d.metrics || {}, r = mx.radio || {};
                     var st = d.maintenance ? 'maint' : !known(d) ? 'unknown' : d.online === false ? 'down' : it ? (it.sev === 'critical' ? 'down' : 'warn') : 'ok';
                     var sig = r.signal != null ? Number(r.signal) : (mx.signal != null ? Number(mx.signal) : null);
-                    var cust = mx.onuCount != null ? (mx.onuOnline + '/' + mx.onuCount) : (mx.stationCount != null ? mx.stationCount : (mx.clientCount != null ? mx.clientCount : null));
-                    return { d: d, it: it, st: st, rank: { down: 0, warn: 1, unknown: 2, maint: 3, ok: 4 }[st], sig: sig, cust: cust, cpu: mx.cpu ? pct(mx.cpu.now) : null, traffic: d.online ? I.trafficBps(d) : null };
+                    var cust = mx.onuCount != null ? ((mx.onuOnline != null ? mx.onuOnline : '?') + '/' + mx.onuCount) : (mx.stationCount != null ? mx.stationCount : (mx.clientCount != null ? mx.clientCount : null));
+                    return {
+                        d: d, it: it, st: st, rank: RANK[st], cust: cust,
+                        sig: sig == null || isNaN(sig) ? null : Math.round(sig),
+                        // What sits behind it (devices and customers), from the link diagram. Only for rows that need it.
+                        imp: (st === 'down' || st === 'warn') && IM ? IM.impact(devices, d.id) : null,
+                        cpu: mx.cpu ? pct(mx.cpu.now) : null, traffic: d.online ? I.trafficBps(d) : null
+                    };
                 }).sort(function (a, b) { return a.rank - b.rank || String(a.d.name).localeCompare(String(b.d.name)); });
-                if (filter === 'problems') rows = rows.filter(function (x) { return x.rank < 2; });
-                $('ov-board').innerHTML = rows.length ? rows.map(function (x) {
-                    var d = x.d, label = [ROLE[d.role], TYPE[d.type], d.location].filter(Boolean).join(' · ');
-                    var sub = x.it ? '<span class="cr-why ' + (x.st === 'down' ? 'down' : 'warn') + '">' + esc(x.it.why) + '</span>'
-                        : x.st === 'down' ? '<span class="cr-why down">offline</span>' : x.st === 'unknown' ? 'not checked yet' : esc(label);
-                    var href = '/monitoring?open=' + encodeURIComponent(d.id) + Q;
+            }
+
+            // Who is affected, said first: "14 customers cut off", "Sector1 and 2 more behind it", "1 customer offline".
+            function impactParts(x, devices) {
+                var out = [], imp = x.imp, mx = x.d.metrics || {};
+                if (imp) {
+                    if (imp.customers) out.push(plural(imp.customers, 'customer') + (x.st === 'down' ? ' cut off' : ' behind it'));
+                    if (x.st === 'down' && imp.deviceCount) {
+                        var first = devices.filter(function (d) { return d.id === imp.devices[0]; })[0];
+                        if (first && first.name) out.push(first.name + (imp.deviceCount > 1 ? ' and ' + (imp.deviceCount - 1) + ' more' : '') + ' behind it');
+                        else out.push(plural(imp.deviceCount, 'device') + ' behind it');
+                    }
+                }
+                // An OLT that is up but has ONUs (customers) offline.
+                if (x.st !== 'down' && mx.onuCount != null && mx.onuOnline != null && mx.onuCount > mx.onuOnline) out.push(plural(mx.onuCount - mx.onuOnline, 'customer') + ' offline');
+                return out;
+            }
+
+            // "-27.05 dBm" -> "-27 dBm": whole numbers for the owner.
+            function rounded(t) { return String(t || '').replace(/-?\d+\.\d+(?= ?(dBm|°C))/g, function (n) { return String(Math.round(Number(n))); }); }
+
+            function subLine(x, devices) {
+                var d = x.d, cls = x.st === 'down' ? 'down' : 'warn';
+                var parts = impactParts(x, devices);
+                var span = function (t, c) { return '<span class="cr-why ' + c + '">' + esc(t) + '</span>'; };
+                if (x.st === 'down') {
+                    // Without impact data, keep the older text from the attention list.
+                    if (!parts.length) return span(x.it ? x.it.why : 'offline', 'down');
+                    var since = sinceText(d.since);
+                    return parts.map(function (t) { return span(t, 'down'); }).join(' · ') + ' · ' + span('offline' + (since ? ' ' + since : ''), 'down');
+                }
+                if (x.st === 'warn') return parts.concat([rounded(x.it.why)]).map(function (t) { return span(t, cls); }).join(' · ');
+                if (x.st === 'unknown') return '<span>not checked yet</span>';
+                if (x.st === 'maint') return '<span>' + esc(x.it ? x.it.why : 'In maintenance') + '</span>';
+                var label = [ROLE[d.role], TYPE[d.type], d.location].filter(Boolean).join(' · ');
+                return (parts.length ? parts.map(function (t) { return span(t, 'warn'); }).join(' · ') + (label ? ' · ' : '') : '') + '<span>' + esc(label) + '</span>';
+            }
+
+            // Shown on a phone only, where the number columns are hidden: customers, signal and traffic on line 2.
+            function phoneExtras(x) {
+                var bits = [];
+                if (x.st !== 'down' && x.cust != null) bits.push(ltr(x.cust) + ' <span>customers</span>');
+                if (x.sig != null) bits.push('<span class="' + tone(x.sig, -65, -75) + '">' + ltr(x.sig + ' dBm') + '</span>');
+                if (x.traffic != null) bits.push(ltr(F.bps(x.traffic)));
+                return bits.length ? '<span class="ov-phone"> · ' + bits.map(function (b) { return '<span class="ov-bit">' + b + '</span>'; }).join(' · ') + '</span>' : '';
+            }
+
+            function board(ranked, devices) {
+                lastBoard = { ranked: ranked, devices: devices };
+                var rows = filter === 'problems' ? ranked.filter(function (x) { return x.rank < 2; }) : ranked;
+                // Columns that would be empty on every line are left out.
+                var hasSig = rows.some(function (x) { return x.sig != null; }), hasCpu = rows.some(function (x) { return x.cpu != null; });
+                var cols = 6 + (hasSig ? 1 : 0) + (hasCpu ? 1 : 0);
+                write($('ov-board-head'), '<tr><th><span class="sr-only">State</span></th><th>Device</th><th class="hide-sm">Address</th>' +
+                    (hasSig ? '<th class="num">Signal</th>' : '') + '<th class="num">Traffic</th><th class="num hide-sm">Customers</th>' +
+                    (hasCpu ? '<th class="num hide-sm">CPU</th>' : '') + '<th class="num hide-sm">For</th></tr>');
+                write($('ov-board'), rows.length ? rows.map(function (x) {
+                    var d = x.d, href = '/monitoring?open=' + encodeURIComponent(d.id) + Q, bad = x.st === 'down' || x.st === 'warn';
+                    var hurt = x.st === 'down' && x.imp && x.imp.customers ? x.imp.customers : null;
                     return '<tr class="' + x.st + '" data-href="' + esc(href) + '">' +
                         '<td class="cr-st"><span class="cr-dot ' + x.st + '" title="' + STATE_TEXT[x.st] + '"></span><span class="sr-only">' + STATE_TEXT[x.st] + '</span></td>' +
-                        '<td><a class="cr-name" href="' + esc(href) + '">' + esc(d.name) + '</a><span class="cr-sub">' + sub + '</span></td>' +
-                        '<td class="mono hide-sm muted">' + esc(d.ip) + '</td>' +
-                        '<td class="num mono">' + (x.sig != null ? '<span class="' + tone(x.sig, -65, -75) + '">' + esc(x.sig) + '</span>' : dash()) + '</td>' +
-                        '<td class="num mono">' + (x.traffic != null ? esc(F.bps(x.traffic)) : dash()) + '</td>' +
-                        '<td class="num mono hide-sm">' + (x.cust != null ? esc(x.cust) : dash()) + '</td>' +
-                        '<td class="num mono hide-sm">' + (x.cpu != null ? '<span class="' + (x.cpu >= 90 ? 'bad' : x.cpu >= 75 ? 'warn' : '') + '">' + x.cpu + '%</span>' : dash()) + '</td>' +
-                        '<td class="num mono hide-sm muted" title="' + (x.st === 'down' ? 'Down for' : 'Up for') + '">' + esc(sinceText(d.since)) + '</td></tr>';
-                }).join('') : '<tr><td colspan="8" class="muted">' + (filter === 'problems' ? 'Nothing needs attention. Every reachable device looks fine.' : 'Add a device to start monitoring.') + '</td></tr>';
+                        '<td class="cr-main"><a class="cr-name" href="' + esc(href) + '">' + esc(d.name) + '</a>' + (d.ip ? ' <span class="cr-ip mono">' + ltr(d.ip) + '</span>' : '') +
+                        '<span class="cr-sub">' + subLine(x, devices) + phoneExtras(x) + '</span></td>' +
+                        '<td class="mono hide-sm muted">' + ltr(d.ip) + '</td>' +
+                        (hasSig ? '<td class="num mono">' + (x.sig != null ? '<span class="' + tone(x.sig, -65, -75) + '">' + ltr(x.sig) + '</span>' : dash()) + '</td>' : '') +
+                        '<td class="num mono">' + (x.traffic != null ? ltr(F.bps(x.traffic)) : dash()) + '</td>' +
+                        '<td class="num mono hide-sm">' + (hurt != null ? '<span class="bad" title="Customers cut off">' + ltr(hurt) + '</span>' : x.cust != null ? ltr(x.cust) : dash()) + '</td>' +
+                        (hasCpu ? '<td class="num mono hide-sm">' + (x.cpu != null ? '<span class="' + (x.cpu >= 90 ? 'bad' : x.cpu >= 75 ? 'warn' : '') + '">' + ltr(x.cpu + '%') + '</span>' : dash()) + '</td>' : '') +
+                        '<td class="num mono hide-sm muted"' + (bad ? ' title="' + (x.st === 'down' ? 'Down for' : 'Up for') + '"' : '') + '>' + (bad ? '<bdi>' + esc(sinceText(d.since)) + '</bdi>' : '') + '</td></tr>';
+                }).join('') : '<tr><td colspan="' + cols + '" class="muted">' + (filter === 'problems' ? 'Nothing needs attention. Every reachable device looks fine.' : 'Add a device to start monitoring.') + '</td></tr>');
             }
             $('ov-board').addEventListener('click', function (e) {
                 if (e.target.closest('a')) return;
                 var tr = e.target.closest('tr[data-href]'); if (tr) location.href = tr.dataset.href;
             });
-            document.querySelector('.cr-filter').addEventListener('click', function (e) {
+            var filterBox = document.querySelector('.cr-filter');
+            function showFilter() {
+                Array.prototype.forEach.call(filterBox.querySelectorAll('[data-ovf]'), function (x) { x.setAttribute('aria-pressed', x.dataset.ovf === filter ? 'true' : 'false'); });
+            }
+            showFilter();
+            filterBox.addEventListener('click', function (e) {
                 var b = e.target.closest('[data-ovf]'); if (!b) return;
                 filter = b.dataset.ovf;
-                Array.prototype.forEach.call(this.querySelectorAll('[data-ovf]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-                if (lastBoard) board(lastBoard.devices, lastBoard.items);
+                writePref('td-ov-filter', filter);
+                showFilter();
+                if (lastBoard) board(lastBoard.ranked, lastBoard.devices);
             });
+            // Durations are written in the page's language, so draw the board again when it changes.
+            if (window.MutationObserver) new MutationObserver(function () {
+                written = {};
+                if (lastBoard) board(lastBoard.ranked, lastBoard.devices);
+            }).observe(root, { attributes: true, attributeFilter: ['lang'] });
 
             function render(data) {
                 lastSnap = data;
@@ -178,24 +223,35 @@
                 // Customers' traffic across the sectors only; routers and backhauls carry the same bits again.
                 var traffic = devices.reduce(function (a, d) { return d.online && d.role === 'sector' ? a + I.trafficBps(d) : a; }, 0);
 
-                var items = I.attention(devices, sas.byMac);
-                var down = devices.filter(function (d) { return known(d) && d.online === false; }).length;
-                $('ov-devices').textContent = upOf(devices) + ' / ' + devices.length;
+                var ranked = rank(devices, I.attention(devices, sas.byMac));
+                var nDown = ranked.filter(function (x) { return x.st === 'down'; }).length;
+                var nWarn = ranked.filter(function (x) { return x.st === 'warn'; }).length;
+                write($('ov-devices'), ltr(upOf(devices) + ' / ' + devices.length));
                 $('ov-devices-sub').textContent = unknown ? unknown + ' not checked' : (devices.length ? 'online' : 'none added yet');
-                $('ov-problems').textContent = items.length;
-                $('ov-problems').style.color = down || items.some(function (x) { return x.sev === 'critical'; }) ? 'var(--danger)' : (items.length ? 'var(--warning)' : 'var(--success)');
-                $('ov-problems-sub').textContent = down ? down + ' down' : (items.length ? 'need a look' : 'all fine');
-                $('ov-radios').textContent = radios;
-                $('ov-radios-sub').textContent = sectors.length ? 'on ' + sectors.length + ' sector' + (sectors.length === 1 ? '' : 's') : 'no sectors found';
-                $('ov-traffic').textContent = F.bps(traffic);
-                board(devices, items);
+                write($('ov-problems'), ltr(nDown + nWarn));
+                $('ov-problems').style.color = nDown ? 'var(--danger)' : (nWarn ? 'var(--warning)' : 'var(--success)');
+                var probs = [];
+                if (nDown) probs.push(nDown + ' down');
+                if (nWarn) probs.push(nWarn + (nWarn === 1 ? ' needs a look' : ' need a look'));
+                $('ov-problems-sub').textContent = probs.length ? probs.join(' · ') : 'all fine';
+                // With no sector there is nothing to count, so these two are hidden instead of showing a confident 0.
+                $('ov-radios-card').hidden = $('ov-traffic-card').hidden = !sectors.length;
+                write($('ov-radios'), ltr(radios));
+                $('ov-radios-sub').textContent = 'on ' + plural(sectors.length, 'sector');
+                write($('ov-traffic'), ltr(F.bps(traffic)));
+                board(ranked, devices);
 
                 // Real changes only. Online/offline flips are left out on purpose: closing the VPN would
-                // flip every device and bury what matters.
-                $('ov-events').innerHTML = (data.changes || []).length ? data.changes.slice(0, 8).map(function (c) {
-                    var link = c.id && c.kind !== 'device' ? '<a class="topo-name" href="/monitoring?open=' + encodeURIComponent(c.id) + Q + '">' + esc(c.name) + '</a>' : '<strong>' + esc(c.name) + '</strong>';
-                    return '<li><span class="mono muted">' + esc(new Date(c.t).toLocaleTimeString()) + '</span> ' + link + ' <span class="muted">' + esc(String(c.text).replace(c.name + ': ', '').replace(c.name + ' ', '')) + '</span></li>';
-                }).join('') : '<li class="muted">No customer or setup changes since TowerDesk was opened. (Devices going online or offline are not listed here.)</li>';
+                // flip every device and bury what matters. Some entries arrive wrapped in `kind`; both shapes are read.
+                var changes = (data.changes || []).map(function (c) {
+                    return c && c.kind && typeof c.kind === 'object' ? { t: c.t, kind: c.kind.kind, id: c.kind.id, name: c.kind.name, text: c.kind.text } : c;
+                }).filter(function (c) { return c && (c.name || c.text); });
+                write($('ov-events'), changes.length ? changes.slice(0, 8).map(function (c) {
+                    var name = c.name || 'A device', at = new Date(c.t);
+                    var link = c.id && c.kind !== 'device' ? '<a class="topo-name" href="/monitoring?open=' + encodeURIComponent(c.id) + Q + '">' + esc(name) + '</a>' : '<strong>' + esc(name) + '</strong>';
+                    var text = c.text ? String(c.text).replace(name + ': ', '').replace(name + ' ', '') : '';
+                    return '<li><span class="mono muted">' + (isNaN(at.getTime()) ? '' : ltr(at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }))) + '</span> ' + link + (text ? ' <span class="muted">' + esc(text) + '</span>' : '') + '</li>';
+                }).join('') : '<li class="muted">No customer or setup changes since TowerDesk was opened. (Devices going online or offline are not listed here.)</li>');
 
                 if (Date.now() - sas.at > 20000) {
                     sas.at = Date.now();
@@ -204,9 +260,10 @@
             }
 
             // "Status report": the text, ready to copy or to open in WhatsApp. TowerDesk sends nothing itself.
-            var lastSnap = null;
+            // Focus goes into the dialog; Escape, the backdrop and × close it, and focus goes back to the button.
+            var lastSnap = null, closeReport = null;
             function reportDialog() {
-                var old = $('report-dialog'); if (old) old.remove();
+                if (closeReport) closeReport(true);
                 var M = window.TowerDesk.messages;
                 var text = M.statusReport(lastSnap || { devices: [] }, I.attention((lastSnap || {}).devices || [], sas.byMac), Date.now());
                 var el = document.createElement('div');
@@ -216,33 +273,42 @@
                     '<div class="form-actions"><button type="button" class="btn-primary btn-sm" data-rp-copy>Copy text</button><a class="btn-secondary btn-sm" id="rp-wa" target="_blank" rel="noopener" href="' + esc(M.waShare(text)) + '">Open WhatsApp</a><span class="muted" id="rp-msg" role="status"></span></div></div></div>';
                 document.body.appendChild(el);
                 var ta = $('rp-text');
+                var onKey = function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeReport(); } };
+                closeReport = function (quiet) {
+                    document.removeEventListener('keydown', onKey, true);
+                    el.remove();
+                    closeReport = null;
+                    if (!quiet && $('report-btn')) $('report-btn').focus();
+                };
+                document.addEventListener('keydown', onKey, true);
                 ta.addEventListener('input', function () { $('rp-wa').href = M.waShare(ta.value); });
                 el.addEventListener('click', function (e) {
-                    if (e.target === el || e.target.closest('[data-rp-close]')) { el.remove(); return; }
+                    if (e.target === el || e.target.closest('[data-rp-close]')) { closeReport(); return; }
                     if (e.target.closest('[data-rp-copy]')) {
                         var done = function () { $('rp-msg').textContent = 'Copied.'; };
                         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); $('rp-msg').textContent = 'Press Ctrl+C to copy.'; });
                         else { ta.select(); $('rp-msg').textContent = 'Press Ctrl+C to copy.'; }
                     }
                 });
+                ta.focus();
             }
             $('report-btn').addEventListener('click', reportDialog);
 
             function renderSas() {
                 var j = sas.data;
                 var subs = (j && j.subscribers) || [];
-                $('ov-subs').textContent = j && j.configured ? (j.summary ? j.summary.online : 0) : '–';
+                write($('ov-subs'), j && j.configured ? ltr(j.summary ? j.summary.online : 0) : '–');
                 $('ov-subs-sub').textContent = j && j.configured ? 'of ' + (j.summary ? j.summary.total : 0) + ' accounts' : 'SAS not connected';
                 var top = subs.filter(function (r) { return r.online && r.liveDownBps > 0; }).sort(function (a, b) { return b.liveDownBps - a.liveDownBps; }).slice(0, 5);
                 $('ov-top-card').hidden = !top.length;
                 if (!top.length) return;
                 var max = top[0].liveDownBps;
-                $('ov-top').innerHTML = top.map(function (r) {
+                write($('ov-top'), top.map(function (r) {
                     return '<li><div class="top-row static"><span class="top-name">' + esc(r.name) + ' <span class="muted mono">' + esc(r.username) + '</span></span>' +
                         '<span class="top-where muted">' + esc(r.station ? r.station.sectorName : (r.nas || '')) + '</span>' +
-                        '<span class="top-rate mono">↓ ' + esc(F.bps(r.liveDownBps)) + '</span>' +
+                        '<span class="top-rate mono">↓ ' + ltr(F.bps(r.liveDownBps)) + '</span>' +
                         '<span class="top-bar"><span style="width:' + Math.max(3, Math.round((r.liveDownBps / max) * 100)) + '%"></span></span></div></li>';
-                }).join('');
+                }).join(''));
             }
 
             function poll() {
@@ -252,7 +318,12 @@
                         if (!r.ok) throw new Error('HTTP ' + r.status);
                         return r.json();
                     })
-                    .then(function (d) { render(d); $('live-pill').className = 'live-pill ok'; $('live-text').textContent = 'Live'; })
+                    .then(function (d) {
+                        render(d);
+                        $('live-pill').className = 'live-pill ok'; $('live-text').textContent = 'Live';
+                        var now = new Date();
+                        $('ov-updated').innerHTML = '<span>updated</span> ' + ltr(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
+                    })
                     .catch(function (e) { if (e.message !== 'login') { $('live-pill').className = 'live-pill bad'; $('live-text').textContent = 'Disconnected — retrying'; } });
             }
             poll();
