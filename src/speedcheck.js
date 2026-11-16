@@ -143,12 +143,24 @@ async function proveIps(checks) {
   return out;
 }
 
+// Live progress of the run in hand, for the page to poll: paths go one at a time, waiting -> running -> done / failed.
+let progress = { running: false, mode: '', phase: '', steps: [] };
+function startProgress(mode, paths) {
+  progress = { running: true, mode, phase: '', steps: paths.map((p) => ({ key: p.key, state: p.url ? 'waiting' : 'skipped', mbps: null })) };
+}
+function setPhase(text) { progress.phase = text; }
+function setStep(key, state, mbps) {
+  const st = progress.steps.find((x) => x.key === key);
+  if (st) { st.state = state; st.mbps = mbps == null ? null : model.roundMbps(mbps); }
+}
+function progressNow() { return JSON.parse(JSON.stringify(progress)); }
+
 let busy = false;
 function guard(fn) {
   return async (...a) => {
     if (busy) { const e = new Error('A speed check is already running.'); e.status = 409; throw e; }
     busy = true;
-    try { return await fn(...a); } finally { busy = false; }
+    try { return await fn(...a); } finally { busy = false; progress.running = false; progress.phase = ''; }
   };
 }
 
@@ -156,14 +168,18 @@ function guard(fn) {
 const runLaptop = guard(async (opts) => {
   opts = opts || {};
   const paths = getSettings().paths, results = [];
+  startProgress('laptop', paths);
   const pp = await drivers.pppoeActive();
   for (const p of paths) {
     if (!p.url) continue; // no test file set for this path yet
+    setStep(p.key, 'running');
     const r = await drivers.measure(p.url, { seconds: opts.seconds, streams: opts.streams, warmupMs: opts.warmupMs, cacheBust: p.key === 'intl' });
     const res = Object.assign({ key: p.key }, r);
     if (r.ok) res.rdns = await rdns(r.ip);
     results.push(res);
+    setStep(p.key, r.ok ? 'done' : 'failed', r.ok ? r.mbps : null);
   }
+  setPhase('Checking where each file came from…');
   await applyProof(paths, results);
   return addRun({ at: new Date().toISOString(), mode: 'laptop', onPppoe: pp.active, pppoeName: pp.name, paths, results: results.map(cleanResult) });
 });
@@ -238,15 +254,23 @@ const runRouter = guard(async (opts) => {
   if (!acc) throw new Error('Enter the PPPoE test account from your provider first.');
   if (!s.port) throw new Error('Choose the port that faces your provider.');
   const seconds = opts.seconds || 8, warmupMs = opts.warmupMs == null ? 1000 : opts.warmupMs, streams = opts.streams || 3;
+  startProgress('router', s.paths);
+  setPhase('Reading the main router…');
   const urls = await Promise.all(s.paths.map((p) => (p.url ? drivers.finalUrl(p.url) : '')));
   const session = await openRouter(30000);
-  let version = 7;
+  let version = 7, safe = null, lost = false;
   const results = [];
   try {
     version = await versionOf(session);
-    await cleanup(session, version); // leftovers from a run that was cut short
+    await cleanup(session, version); // leftovers from a run that was cut short (before safe mode existed)
+    // Every change goes through a safe-mode terminal: if the router loses contact, RouterOS undoes it all by itself.
+    const o = devices.connectionOptions(d);
+    setPhase('Opening safe mode…');
+    try { safe = await drivers.openSafe({ host: o.host, port: Number(d.sshPort) || 22, username: o.username, password: o.password }); }
+    catch (e) { throw new Error('Router checks run in RouterOS safe mode, over SSH. ' + (e && e.kind === 'safe' ? e.message : 'TowerDesk could not open SSH on ' + d.name + ': switch on IP → Services → ssh for this login, then try again.')); }
     const lines = model.routerScript({ version, port: s.port, user: acc.user, password: acc.password });
-    for (const l of lines) await session.run(apiWords(l.send));
+    setPhase('Starting the PPPoE test session (safe mode)…');
+    for (const l of lines) await safe.run(l.send, l.cmd);
     // wait for the test session to come up
     let up = false;
     for (let i = 0; i < 20 && !up; i++) {
@@ -258,10 +282,12 @@ const runRouter = guard(async (opts) => {
     // The test downloads leave from the test session's own address; only that traffic is sent through it.
     const addr = await session.run(['/ip/address/print', '?interface=' + model.IFACE]).catch(() => []);
     const src = String((addr[0] || {}).address || '').split('/')[0];
-    await session.run(apiWords(model.markLine(src).send));
+    await safe.run(model.markLine(src).send);
+    setPhase('');
     for (let i = 0; i < s.paths.length; i++) {
       const p = s.paths[i];
       if (!p.url) continue; // no test file set for this path yet
+      setStep(p.key, 'running');
       const url = withNonce(urls[i], p.key === 'intl');
       const fetchers = [];
       try {
@@ -286,9 +312,17 @@ const runRouter = guard(async (opts) => {
       } catch (e) {
         results.push({ key: p.key, ok: false, error: String((e && e.message) || 'failed').slice(0, 100) });
       } finally { fetchers.forEach((f) => { f.stopped = true; try { f.close(); } catch (e) { /* closed */ } }); }
+      const last = results[results.length - 1];
+      setStep(p.key, last.ok ? 'done' : 'failed', last.ok ? last.mbps : null);
     }
+    setPhase('Leaving safe mode: undoing the test settings…');
+  } catch (e) {
+    lost = !!(safe && safe.lost) || /stopped answering|ECONNRESET|closed|timeout/i.test(String(e && e.message));
+    if (lost) { const err = new Error('The main router stopped answering during the test. It ran in safe mode, so RouterOS undoes the test settings by itself (usually within a minute). If ' + d.name + ' does not come back in a few minutes, check it on site: the test session may have upset its configuration.'); err.lost = true; throw err; }
+    throw e;
   } finally {
-    await cleanup(session, version).catch(() => {});
+    if (safe) await safe.undo().catch(() => {});
+    await cleanup(session, version).catch(() => {}); // belt and braces: anything tagged is removed
     session.close();
   }
   return addRun({ at: new Date().toISOString(), mode: 'router', router: { id: d.id, name: d.name }, onPppoe: true, paths: s.paths, results: results.map(cleanResult) });
@@ -305,7 +339,8 @@ let drivers = {
   measure: measureUrl,
   pppoeActive,
   proveIps,
+  openSafe: (o) => require('./transports/mikrotik-safe').openSafe(o),
   finalUrl
 };
 
-module.exports = { getSettings, setSettings, history, addRun, measureUrl, pppoeActive, proveIps, inList, runLaptop, planRouter, runRouter, apiWords, _account: account, _use: (d) => { drivers = Object.assign({}, drivers, d); } };
+module.exports = { getSettings, setSettings, history, addRun, measureUrl, pppoeActive, proveIps, inList, runLaptop, planRouter, runRouter, apiWords, progress: progressNow, _account: account, _use: (d) => { drivers = Object.assign({}, drivers, d); } };

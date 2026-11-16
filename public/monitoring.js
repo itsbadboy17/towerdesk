@@ -142,19 +142,33 @@
         return window.TowerDesk.charts.line({ series: [{ name: 'Download', color: 'var(--accent)', values: rx, fmt: 'bps', fill: 0.2 }, { name: 'Upload', color: '#e8872b', values: tx, fmt: 'bps', fill: 0.12 }], minMax: 1000, stepSec: stepSec() });
     }
 
-    function metricsBlock(m) {
+    // Which interface the traffic graph shows, per device id. Kept while the card is open (so the
+    // 5 s refresh does not jump back) and forgotten when it closes. Default: the first interface.
+    var ifacePick = {};
+    function chosenIface(m, id) {
+        var list = (m && m.interfaces) || [];
+        var want = id ? ifacePick[id] : null;
+        return (want && list.filter(function (i) { return i.name === want; })[0]) || list[0] || null;
+    }
+    function hasHistory(i) {
+        var any = function (a) { return (a || []).some(function (v) { return v !== null && v !== undefined; }); };
+        return any(i.rx) || any(i.tx);
+    }
+    function metricsBlock(m, id) {
         if (!m) return '<p class="muted live-info">No traffic graph: this device is on ping only, so TowerDesk has nothing to read. Press <strong>Connect</strong> above to add a login or SNMP.</p>';
         if (m.error) return '<p class="live-error">⚠️ ' + esc(m.error) + '</p>';
         if (m.lastPoll && !m.interfaces.length) return '<p class="muted live-info">This device does not report traffic counters, so there is no traffic graph. The signal and client numbers above are live.</p>';
         if (m.waiting || !m.interfaces.length) return '<p class="muted live-info"><span class="spin" aria-hidden="true"></span> Waiting for the first readings from this device (' + esc(m.source) + '). A traffic graph needs two readings, about 20 seconds apart. If this stays, the device is slow to answer.</p>';
-        var top = m.interfaces[0];
+        var top = chosenIface(m, id);
+        var pickable = m.kind !== 'clients' && m.interfaces.length > 1;
         // CPU, RAM and uptime have their own System section below. Signal and CCQ are in the Live
         // tiles; the signal is repeated here only for a device whose radio details are not read.
         var lone = m.signal !== null && m.signal !== undefined && !(m.radio && m.radio.signal !== null && m.radio.signal !== undefined && m.radio.signal !== '');
         return '<div class="traffic">' +
-            '<div class="traffic-head"><span><strong>' + esc(top.name) + '</strong> <span class="muted">· ' + esc(m.source) + '</span></span>' +
+            '<div class="traffic-head"><span><bdi class="mono if-name" dir="ltr">' + esc(top.name) + '</bdi> <span class="muted">· ' + esc(m.source) + '</span></span>' +
             '<span class="legend"><span class="rx">↓ ' + esc(bps(top.rxBps)) + '</span><span class="tx">↑ ' + esc(bps(top.txBps)) + '</span></span></div>' +
-            trafficLines(top.rx, top.tx) +
+            (hasHistory(top) ? trafficLines(top.rx || [], top.tx || []) : '<p class="muted if-empty">No traffic history for this interface yet</p>') +
+            (pickable ? '<p class="muted if-hint">Choose an interface to see its graph.</p>' : '') +
             (m.kind === 'stations' && m.interfaces.length < 2 ? ''
             : m.kind === 'clients'
                 ? (m.clients && m.clients.length
@@ -163,9 +177,14 @@
                           return '<tr><td>' + esc(c.name) + '<div class="muted mono">' + esc(c.ip || '') + (c.link ? ' · ' + esc(c.link) : '') + '</div></td><td class="mono">' + esc(bps(c.rxBps)) + '</td><td class="mono">' + esc(bps(c.txBps)) + '</td></tr>';
                       }).join('') + '</tbody></table>'
                     : '<p class="muted">No devices connected right now.</p>')
-                : '<table class="iface-table"><thead><tr><th>Interface</th><th>↓ RX</th><th>↑ TX</th></tr></thead><tbody>' +
+                : '<table class="iface-table' + (pickable ? ' if-pick-table' : '') + '"><thead><tr><th>Interface</th><th>↓ RX</th><th>↑ TX</th></tr></thead><tbody>' +
                   m.interfaces.map(function (i) {
-                      return '<tr class="' + (i.up ? '' : 'down') + '"><td>' + (i.up ? '🟢' : '⚫') + ' ' + esc(i.name) + '</td><td class="mono">' + esc(bps(i.rxBps)) + '</td><td class="mono">' + esc(bps(i.txBps)) + '</td></tr>';
+                      var on = i === top;
+                      // The whole row can be clicked; the button in it is what the keyboard reaches.
+                      var name = (i.up ? '🟢' : '⚫') + ' <bdi class="mono" dir="ltr">' + esc(i.name) + '</bdi>';
+                      return '<tr class="' + (i.up ? '' : 'down') + (pickable ? ' if-row' : '') + (pickable && on ? ' on' : '') + '"' + (pickable ? ' data-iface-row="' + esc(i.name) + '"' : '') + '>' +
+                          '<td>' + (pickable ? '<button type="button" class="if-pick" data-iface="' + esc(i.name) + '" aria-pressed="' + on + '">' + name + '</button>' : name) + '</td>' +
+                          '<td class="mono">' + esc(bps(i.rxBps)) + '</td><td class="mono">' + esc(bps(i.txBps)) + '</td></tr>';
                   }).join('') + '</tbody></table>') +
             (lone ? '<p class="muted">Signal <strong><bdi dir="ltr">' + esc(dbm(m.signal)) + '</bdi></strong></p>' : '') +
             '</div>';
@@ -526,7 +545,11 @@
     // the box or the card is closed and after a successful connect.
     // mode: '' means "not chosen yet" (the way the device is connected now is preselected).
     // loginPick / snmpPick: '' (not chosen yet), 'all', 'new', or 'id:<id of one saved item>'.
-    function blankConn() { return { mode: '', loginPick: '', snmpPick: '', user: '', pass: '', comm: 'public', save: false, label: '', busy: false, msg: '', tone: '' }; }
+    // snmpChk: what the SNMP check found (null: not asked yet; {state:'loading'}; {state:'done', data};
+    // {state:'none', error}: the check is not available or failed, so the box works as before).
+    // snmpWay: '' (not chosen), 'know' (type or pick a community) or 'new' (set up a new one).
+    // plan: the preview of the setup commands, same states as snmpChk. setupBusy: setup is running.
+    function blankConn() { return { mode: '', loginPick: '', snmpPick: '', user: '', pass: '', comm: 'public', save: false, label: '', busy: false, msg: '', tone: '', snmpChk: null, snmpWay: '', plan: null, setupBusy: false }; }
     var conn = blankConn();
 
     // The saved logins and SNMP communities: names only, the server never sends the secrets.
@@ -574,7 +597,7 @@
         return parts.join(' and ') + ' saved.';
     }
     function autoNote() {
-        if (noneSaved('login') && noneSaved('snmp')) return 'You have not saved a login or an SNMP community yet. To add one, choose “Username and password” or “SNMP community”, type it, and tick “Also save it for my other devices”.';
+        if (noneSaved('login') && noneSaved('snmp')) return 'You have not saved a login or an SNMP community yet. To add one, choose Login or SNMP, type it, and tick “Also save it for my other devices”.';
         return 'TowerDesk tries each saved login and SNMP community on this device and keeps the first one that works.';
     }
     function defaultUser(d) { return d.method === 'airos' || d.type === 'ubnt' ? 'ubnt' : 'admin'; }
@@ -583,7 +606,111 @@
         return 'Leave it empty to use ' + defaultUser(d) + '. Mimosa and TP-Link need only a password.';
     }
     function goText(mode) { return conn.busy ? (mode === 'ping' ? 'Switching…' : 'Trying…') : (mode === 'ping' ? 'Use ping only' : 'Connect'); }
-    function showSave(mode) { return (mode === 'login' && connPick('login') === 'new') || (mode === 'snmp' && connPick('snmp') === 'new'); }
+    function showSave(mode) { return (mode === 'login' && connPick('login') === 'new') || (mode === 'snmp' && (snmpSetupShown(mode) || connPick('snmp') === 'new')); }
+
+    // ----- SNMP: look inside the device first, and offer to set SNMP up when it is off -----
+    function snmpInfo() { var c = conn.snmpChk; return c && c.state === 'done' ? c.data : null; }
+    function snmpCanSetUp() { var i = snmpInfo(); return !!(i && i.canSetUp && i.kind !== 'unknown' && (i.enabled === true || i.enabled === false)); }
+    function snmpWay() { return conn.snmpWay || 'know'; }
+    // The setup part is shown in place of the community fields: when SNMP is off (unless the owner
+    // asked to type a community anyway), or when it is on and "Set up a new one" is chosen.
+    function snmpSetupShown(mode) {
+        if (mode !== 'snmp' || !snmpCanSetUp()) return false;
+        var i = snmpInfo();
+        return i.enabled === false ? conn.snmpWay !== 'know' : conn.snmpWay === 'new';
+    }
+    function snmpStatusText() {
+        var c = conn.snmpChk;
+        if (!c) return '';
+        if (c.state === 'loading') return 'Looking inside the device…';
+        if (c.state !== 'done') return c.error || ''; // the check is not there yet: say nothing, work as before
+        var i = c.data;
+        if (i.enabled === false) return 'SNMP is switched off on this device.' + (!snmpCanSetUp() && i.note ? ' ' + i.note : '');
+        if (i.enabled === true) return typeof i.communities === 'number' ? 'SNMP is on (' + i.communities + (i.communities === 1 ? ' community).' : ' communities).') : 'SNMP is on.';
+        return i.note || '';
+    }
+    // POST to one of the SNMP routes. A route that is not there (404) comes back as { missing: true }.
+    function snmpPost(id, what, body) {
+        return fetch('/api/devices/' + encodeURIComponent(id) + '/snmp/' + what, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+            .then(function (r) {
+                if (r.status === 404) return { ok: false, missing: true };
+                return r.json().catch(function () { return { ok: false }; });
+            });
+    }
+    // Ask whether SNMP is on. Read-only. Returns a promise of the new conn.snmpChk.
+    function snmpCheck(d) {
+        var mine = conn;
+        conn.snmpChk = { state: 'loading' };
+        var done = function (j) {
+            if (conn !== mine) return null;
+            conn.snmpChk = j && j.ok ? { state: 'done', data: j } : { state: 'none', error: j && !j.missing && j.error ? j.error : '' };
+            connSync();
+            return conn.snmpChk;
+        };
+        var p = snmpPost(d.id, 'check').then(done, function () { return done(null); });
+        connSync();
+        return p;
+    }
+    // The commands the setup would run, shown before anything is changed.
+    function snmpPlan(d) {
+        var mine = conn;
+        conn.plan = { state: 'loading' };
+        snmpPost(d.id, 'plan').then(function (j) {
+            if (conn !== mine) return;
+            conn.plan = j && j.ok ? { state: 'done', commands: j.commands || [], writeOn: j.writeOn !== false } : { state: 'none', error: j && !j.missing && j.error ? j.error : '' };
+            connSync();
+        }, function () { if (conn !== mine) return; conn.plan = { state: 'none', error: '' }; connSync(); });
+    }
+    function planHtml() {
+        var p = conn.plan;
+        if (!p || p.state === 'loading') return '<p class="muted">Loading the preview…</p>';
+        if (p.state !== 'done') return '<p class="muted">' + esc(p.error || 'Could not load the preview.') + '</p>';
+        if (!p.commands.length) return '<p class="muted">Nothing to change.</p>';
+        return '<pre class="snmp-cmds" dir="ltr">' + esc(p.commands.join('\n')) + '</pre>';
+    }
+    // Why the "Set up SNMP" button cannot be pressed ('' when it can).
+    function setupBlock() {
+        var p = conn.plan, i = snmpInfo();
+        if (!p || p.state === 'loading') return 'wait';
+        if (p.state !== 'done') return 'Setup needs the preview first, and it could not be loaded.';
+        if (p.writeOn === false || (i && i.writeOn === false)) return 'off';
+        return '';
+    }
+    function snmpSetup(btn) {
+        var d = connDevice();
+        if (!d || conn.setupBusy || conn.busy || !canConn() || btn.disabled || setupBlock()) return;
+        var lab = document.getElementById('conn-label');
+        if (lab) conn.label = lab.value;
+        window.TowerDesk.inlineConfirm(btn, 'Add a read-only SNMP community to this device and switch TowerDesk to it?').then(function (yes) {
+            if (!yes || conn.setupBusy) return;
+            var mine = conn;
+            var body = {};
+            if (conn.save) { body.saveAsDefault = true; if (conn.label.trim()) body.label = conn.label.trim(); }
+            conn.setupBusy = true;
+            connSay('Setting up SNMP on the device…', '');
+            snmpPost(d.id, 'setup', body).then(function (j) {
+                if (conn !== mine) { if (j && j.ok) poll(); return; }
+                conn.setupBusy = false;
+                if (!j || !j.ok) { connSay(j && j.missing ? 'Setting up SNMP is not available in this version yet.' : (j && j.error) || 'Setting up SNMP did not work.', 'bad'); return; }
+                // Look again next time, so the box shows "SNMP is on" now.
+                conn.snmpChk = null; conn.plan = null; conn.snmpWay = ''; conn.save = false; conn.label = '';
+                if (body.saveAsDefault) loadCreds(true);
+                if (j.verified === false) connSay('SNMP was set up, but TowerDesk could not read the device with it yet.', 'bad');
+                else if (j.switched === false) connSay('SNMP is on. TowerDesk keeps the connection it had.', 'ok');
+                else connSay('SNMP is on and TowerDesk now reads this device with it.', 'ok');
+                poll();
+            }).catch(function () { if (conn !== mine) return; conn.setupBusy = false; connSay('Could not reach TowerDesk.', 'bad'); });
+        });
+    }
+    // Why a community did not work, from what the check found ('' when it found nothing useful).
+    function snmpFailText(c, r, pick) {
+        if (!c || c.state !== 'done') return '';
+        var i = c.data;
+        if (i.enabled === false) return 'SNMP is switched off on this device.' + (snmpCanSetUp() ? ' Press Set up SNMP to switch it on.' : '');
+        if (i.enabled !== true) return '';
+        return (pick === 'all' && r.tried > 1 ? 'SNMP is on, but it did not accept any of your saved communities.' : 'SNMP is on, but it did not accept that community.') +
+            (snmpCanSetUp() ? ' Type the right one, or set up a new one for TowerDesk.' : ' Check the community and try again.');
+    }
     function hid(yes) { return yes ? ' hidden' : ''; }
 
     // How it connects now and whether that works. The saved username is shown when the server
@@ -595,23 +722,23 @@
     }
     function connSum(d) { return '<strong>Connection</strong> ' + esc(methodText(d)); }
 
-    // The form inside the open box: four ways to connect as radio cards, the fields for the chosen
-    // way right under them (no pop-up), one Connect button and one status line.
+    // The form inside the open box: the four ways to connect as one compact segmented control
+    // (real radio buttons, so the arrow keys move between them), the fields for the chosen way
+    // right under it, one Connect button and one status line.
     function connForm(d) {
         var mode = connMode(d), lp = connPick('login'), sp = connPick('snmp');
-        var card = function (value, title, text, extra) {
-            return '<label class="pv-card' + (mode === value ? ' on' : '') + '"><input type="radio" name="conn-mode" value="' + value + '"' + (mode === value ? ' checked' : '') + '>' +
-                '<strong>' + esc(title) + '</strong><span class="muted">' + esc(text) + '</span>' + (extra || '') + '</label>';
+        var seg = function (value, title) {
+            return '<label class="seg-opt' + (mode === value ? ' on' : '') + '"><input type="radio" name="conn-mode" value="' + value + '"' + (mode === value ? ' checked' : '') + '><span>' + esc(title) + '</span></label>';
+        };
+        var way = function (value, title) {
+            return '<label class="seg-opt' + (snmpWay() === value ? ' on' : '') + '"><input type="radio" name="snmp-way" value="' + value + '"' + (snmpWay() === value ? ' checked' : '') + '><span>' + esc(title) + '</span></label>';
         };
         return '<div class="conn-form" id="conn-form">' +
-            '<div class="pv-cards conn-modes" role="radiogroup" aria-label="How TowerDesk connects to this device">' +
-                card('auto', 'Automatic', 'Try the logins and SNMP communities you saved.', '<span class="conn-count" id="conn-count">' + esc(savedText()) + '</span>') +
-                card('login', 'Username and password', 'Log in to the device to read its signal and traffic.') +
-                card('snmp', 'SNMP community', 'Read the device with SNMP.') +
-                card('ping', 'Ping only', 'No login. TowerDesk only watches whether it is up.') +
+            '<div class="seg conn-seg" role="radiogroup" aria-label="How TowerDesk connects to this device">' +
+                seg('auto', 'Automatic') + seg('login', 'Login') + seg('snmp', 'SNMP') + seg('ping', 'Ping only') +
             '</div>' +
             '<div class="conn-detail">' +
-                '<p class="muted" id="conn-auto"' + hid(mode !== 'auto') + '>' + esc(autoNote()) + '</p>' +
+                '<p class="muted conn-note" id="conn-auto-box"' + hid(mode !== 'auto') + '><span id="conn-auto">' + esc(autoNote()) + '</span> <span class="conn-count" id="conn-count">' + esc(savedText()) + '</span></p>' +
                 '<div class="conn-part" id="conn-login"' + hid(mode !== 'login') + '>' +
                     '<div class="form-group" id="conn-login-pick-row"' + hid(noneSaved('login')) + '><label for="conn-login-pick">Login</label><select id="conn-login-pick">' + pickOptions('login', lp) + '</select></div>' +
                     '<p class="muted" id="conn-login-none"' + hid(!noneSaved('login')) + '>You have no saved logins yet. Type the one for this device.</p>' +
@@ -622,20 +749,35 @@
                     '</div>' +
                 '</div>' +
                 '<div class="conn-part" id="conn-snmp"' + hid(mode !== 'snmp') + '>' +
-                    '<div class="form-group" id="conn-snmp-pick-row"' + hid(noneSaved('snmp')) + '><label for="conn-snmp-pick">Community</label><select id="conn-snmp-pick">' + pickOptions('snmp', sp) + '</select></div>' +
-                    '<p class="muted" id="conn-snmp-none"' + hid(!noneSaved('snmp')) + '>You have no saved SNMP communities yet. Type the one for this device.</p>' +
-                    '<div class="conn-new" id="conn-snmp-new"' + hid(sp !== 'new') + '>' +
-                        '<div class="form-group"><label for="conn-comm">Community name</label><input type="text" id="conn-comm" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" aria-describedby="conn-comm-hint" value="' + esc(conn.comm) + '">' +
-                            '<span class="muted conn-hint" id="conn-comm-hint">Most devices use public until someone changes it.</span></div>' +
+                    // What TowerDesk found inside the device (filled in by connSync from the SNMP check).
+                    '<p class="snmp-status" id="snmp-status" role="status" hidden></p>' +
+                    '<div class="seg seg-sm" id="snmp-way" role="radiogroup" aria-label="What to do with SNMP" hidden>' +
+                        way('know', 'I know the community') + way('new', 'Set up a new one for TowerDesk') +
                     '</div>' +
+                    '<div class="conn-part" id="snmp-know">' +
+                        '<div class="form-group" id="conn-snmp-pick-row"' + hid(noneSaved('snmp')) + '><label for="conn-snmp-pick">Community</label><select id="conn-snmp-pick">' + pickOptions('snmp', sp) + '</select></div>' +
+                        '<p class="muted" id="conn-snmp-none"' + hid(!noneSaved('snmp')) + '>You have no saved SNMP communities yet. Type the one for this device.</p>' +
+                        '<div class="conn-new" id="conn-snmp-new"' + hid(sp !== 'new') + '>' +
+                            '<div class="form-group"><label for="conn-comm">Community name</label><input type="text" id="conn-comm" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" aria-describedby="conn-comm-hint" value="' + esc(conn.comm) + '">' +
+                                '<span class="muted conn-hint" id="conn-comm-hint">Most devices use public until someone changes it.</span></div>' +
+                        '</div>' +
+                    '</div>' +
+                    // Set up SNMP on the device: a preview of the commands first, then one button.
+                    '<div class="conn-part snmp-setup" id="snmp-setup" hidden>' +
+                        '<p class="muted" id="snmp-setup-about">TowerDesk adds a read-only community for itself and switches to it. Nothing else changes.</p>' +
+                        '<details class="snmp-plan" id="snmp-plan"><summary>See what it will change</summary><div class="snmp-plan-body" id="snmp-plan-body"></div></details>' +
+                        '<p class="pv-off" id="snmp-write-off" hidden>Writing is switched off. An admin can switch it on in Settings (Device setup).</p>' +
+                        '<div class="conn-row"><button type="button" class="btn-primary" id="conn-setup" data-conn="setup" aria-describedby="snmp-setup-why">Set up SNMP</button><span class="muted conn-hint" id="snmp-setup-why"></span></div>' +
+                    '</div>' +
+                    '<button type="button" class="link-btn" id="snmp-anyway" data-conn="anyway" hidden>Type a community anyway</button>' +
                 '</div>' +
-                '<p class="muted" id="conn-ping"' + hid(mode !== 'ping') + '>TowerDesk stops logging in to this device. You still see whether it is up and how fast it answers, but no signal and no traffic.</p>' +
+                '<p class="muted conn-note" id="conn-ping"' + hid(mode !== 'ping') + '>TowerDesk stops logging in. You still see whether it is up and how fast it answers, but no signal and no traffic.</p>' +
                 '<div class="conn-part" id="conn-save-box"' + hid(!showSave(mode)) + '>' +
                     '<label class="conn-check"><input type="checkbox" id="conn-save"' + (conn.save ? ' checked' : '') + '> Also save it for my other devices</label>' +
                     '<div class="form-group" id="conn-label-row"' + hid(!conn.save) + '><label for="conn-label">Name for it <span class="muted">(you can leave it empty)</span></label><input type="text" id="conn-label" autocomplete="off" maxlength="40" placeholder="For example: Ubiquiti radios" value="' + esc(conn.label) + '"></div>' +
                 '</div>' +
             '</div>' +
-            '<div class="conn-row conn-go"><button type="button" class="btn-primary" id="conn-go" data-conn="go"' + (conn.busy ? ' disabled' : '') + '>' + esc(goText(mode)) + '</button>' +
+            '<div class="conn-row conn-go"><button type="button" class="btn-primary" id="conn-go" data-conn="go"' + (conn.busy ? ' disabled' : '') + hid(snmpSetupShown(mode)) + '>' + esc(goText(mode)) + '</button>' +
                 '<span class="conn-msg' + (conn.tone ? ' ' + conn.tone : '') + '" id="conn-msg" role="status">' + esc(conn.msg) + '</span></div>' +
             '</div>';
     }
@@ -665,14 +807,45 @@
             if (x._sig !== sig) { x.innerHTML = pickOptions(kind, pick); x._sig = sig; }
             if (x.value !== pick) x.value = pick;
         };
-        Array.prototype.forEach.call(form.querySelectorAll('input[name="conn-mode"]'), function (r) {
-            var on = r.value === mode;
-            if (r.checked !== on) r.checked = on;
-            r.parentNode.classList.toggle('on', on);
-        });
+        var radios = function (name, want) {
+            Array.prototype.forEach.call(form.querySelectorAll('input[name="' + name + '"]'), function (r) {
+                var on = r.value === want;
+                if (r.checked !== on) r.checked = on;
+                r.parentNode.classList.toggle('on', on);
+            });
+        };
+        radios('conn-mode', mode);
         text('conn-count', savedText());
         text('conn-auto', autoNote());
-        show('conn-auto', mode === 'auto');
+        show('conn-auto-box', mode === 'auto');
+        // SNMP: look inside the device once the SNMP way is chosen and the box is open.
+        var smode = mode === 'snmp';
+        if (smode && connOpen && canConn() && !conn.snmpChk) { snmpCheck(d); return; } // snmpCheck calls connSync again
+        var info = snmpInfo(), setup = snmpSetupShown(mode), st = smode ? snmpStatusText() : '';
+        text('snmp-status', st);
+        show('snmp-status', !!st);
+        var stEl = el('snmp-status');
+        if (stEl) stEl.className = 'snmp-status' + (conn.snmpChk && conn.snmpChk.state === 'loading' ? ' busy' : info && info.enabled === false ? ' off' : info && info.enabled === true ? ' on' : '');
+        show('snmp-way', smode && !!info && info.enabled === true && snmpCanSetUp());
+        radios('snmp-way', snmpWay());
+        show('snmp-know', !setup);
+        show('snmp-setup', setup);
+        show('snmp-anyway', setup && !!info && info.enabled === false);
+        if (setup && !conn.plan) snmpPlan(d);
+        var pb = el('snmp-plan-body'), ph = planHtml();
+        if (pb && pb._html !== ph) { pb.innerHTML = ph; pb._html = ph; }
+        var block = setupBlock();
+        show('snmp-write-off', block === 'off');
+        text('snmp-setup-why', block === 'off' || block === 'wait' ? '' : block);
+        var sb = el('conn-setup');
+        if (sb) {
+            var off = !!block || conn.setupBusy || conn.busy;
+            if (sb.disabled !== off) sb.disabled = off;
+            text('conn-setup', conn.setupBusy ? 'Setting up…' : 'Set up SNMP');
+            var why = block === 'off' ? 'snmp-write-off' : 'snmp-setup-why';
+            if (sb.getAttribute('aria-describedby') !== why) sb.setAttribute('aria-describedby', why);
+        }
+        show('conn-go', !setup);
         show('conn-login', mode === 'login');
         show('conn-snmp', mode === 'snmp');
         show('conn-ping', mode === 'ping');
@@ -731,7 +904,7 @@
     function connToggled(e) {
         if (e.target.id !== 'conn-box') return;
         connOpen = e.target.open;
-        if (connOpen) { if (canConn()) loadCreds(); return; }
+        if (connOpen) { if (canConn()) { loadCreds(); connSync(); } return; }
         conn.pass = '';
         var p = document.getElementById('conn-pass');
         if (p) p.value = '';
@@ -740,8 +913,8 @@
     function connChanged(e) {
         var t = e.target;
         if (!t.closest || !t.closest('#conn-form')) return;
-        var key = t.name === 'conn-mode' ? 'mode' : { 'conn-login-pick': 'loginPick', 'conn-snmp-pick': 'snmpPick', 'conn-save': 'save', 'conn-user': 'user', 'conn-pass': 'pass', 'conn-comm': 'comm', 'conn-label': 'label' }[t.id];
-        if (!key || (key === 'mode' && !t.checked)) return;
+        var key = t.name === 'conn-mode' ? 'mode' : t.name === 'snmp-way' ? 'snmpWay' : { 'conn-login-pick': 'loginPick', 'conn-snmp-pick': 'snmpPick', 'conn-save': 'save', 'conn-user': 'user', 'conn-pass': 'pass', 'conn-comm': 'comm', 'conn-label': 'label' }[t.id];
+        if (!key || ((key === 'mode' || key === 'snmpWay') && !t.checked)) return;
         var v = key === 'save' ? t.checked : t.value;
         if (conn[key] === v) return;
         conn[key] = v;
@@ -761,7 +934,7 @@
     function connFailText(r, mode, pick, name) {
         r = r || {};
         if (!r.needLogin) return r.error || 'Could not connect: ' + ((r.test && r.test.error) || 'the device did not answer.');
-        var typeIt = mode === 'auto' ? 'Choose “Username and password” or “SNMP community” and type the right one.' : 'Choose “A new one…” and type the right one.';
+        var typeIt = mode === 'auto' ? 'Choose Login or SNMP and type the right one.' : 'Choose “A new one…” and type the right one.';
         if (pick === 'new') return 'That did not work on this device. Check the ' + (mode === 'snmp' ? 'community' : 'username and password') + ' and try again.';
         if (pick && pick !== 'all') return (name ? '“' + name + '”' : 'It') + ' did not work on this device. Pick another one, or choose “A new one…” and type it.';
         if (!r.tried) return mode === 'auto' ? 'Nothing is saved yet. ' + typeIt : 'There are no saved ' + (mode === 'snmp' ? 'communities' : 'logins') + ' yet. Type the one for this device.';
@@ -804,6 +977,16 @@
                 if (r && r.needLogin && !r.tried && pick === 'all') { if (mode === 'snmp') conn.snmpPick = 'new'; else conn.loginPick = 'new'; }
                 // The picked one was removed somewhere else meanwhile: fetch the list again.
                 if (r && r.error && body.credentialId) loadCreds(true);
+                // A community was tried and refused: look inside the device to say why.
+                if (mode === 'snmp' && r && r.needLogin && (r.tried || pick === 'new')) {
+                    connSay('That did not work. Looking inside the device…', 'bad');
+                    snmpCheck(d).then(function (c) {
+                        if (conn !== mine) return;
+                        if (c && c.state === 'done' && c.data.enabled === false) conn.snmpWay = ''; // offer the setup again
+                        connSay(snmpFailText(c, r, pick) || connFailText(r, mode, pick, name), 'bad');
+                    });
+                    return;
+                }
                 connSay(connFailText(r, mode, pick, name), 'bad');
                 return;
             }
@@ -838,14 +1021,19 @@
             return true;
         }
         if (e.target.closest('[data-conn=go]')) { connGo(); return true; }
-        if (e.target.closest('[data-notes-save]')) {
-            var ta = document.getElementById('dev-notes'), nm = document.getElementById('notes-msg');
-            nm.textContent = 'Saving…';
-            fetch('/api/devices/' + encodeURIComponent(ta.dataset.notesFor) + '/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: ta.value }) })
-                .then(function (r) { return r.json(); }).then(function (j) { nm.textContent = j.error ? j.error : 'Saved.'; })
-                .catch(function () { nm.textContent = 'Could not reach TowerDesk.'; });
+        if (e.target.closest('[data-conn=setup]')) { snmpSetup(e.target.closest('[data-conn=setup]')); return true; }
+        if (e.target.closest('[data-conn=anyway]')) { conn.snmpWay = 'know'; conn.msg = ''; conn.tone = ''; connSync(); var cf = document.getElementById(connPick('snmp') === 'new' ? 'conn-comm' : 'conn-snmp-pick'); if (cf) cf.focus(); return true; }
+        // An interface in the traffic table: show its graph.
+        var ifBtn = e.target.closest('[data-iface], [data-iface-row]');
+        if (ifBtn) {
+            ifacePick[detailId] = ifBtn.getAttribute('data-iface') || ifBtn.getAttribute('data-iface-row');
+            redrawDetail();
+            var again = document.querySelector('#detail-modal-body [data-iface="' + String(ifacePick[detailId]).replace(/["\\]/g, '\\$&') + '"]');
+            if (again && !document.getElementById('detail-modal-body').contains(document.activeElement)) again.focus({ preventScroll: true });
             return true;
         }
+        var nb = e.target.closest('[data-notes]');
+        if (nb) { notesAct(nb.dataset.notes); return true; }
         var mt = e.target.closest('[data-maint]');
         if (mt) { maintAct(mt.dataset.maint, mt.dataset.mid); return true; }
         var tl = e.target.closest('[data-tell]');
@@ -963,7 +1151,7 @@
         var statline = keys.slice(0, 4).map(function (k) { return '<div><dt>' + esc(k[0]) + '</dt>' + ddVal(k[1]) + '</div>'; }).join('');
         return '<article class="live-card compact ' + state + '" data-id="' + esc(d.id) + '" tabindex="0" role="button">' +
             '<header class="live-card-head">' +
-                '<div><h4>' + esc(d.name) + (d.role === 'sector' ? ' <span class="role-chip">Sector</span>' : '') + '</h4><div class="muted mono">' + esc(d.ip) + ' · ' + esc(det.model || TYPE_LABELS[d.type] || d.type) + '</div></div>' +
+                '<div><h4>' + esc(d.name) + (d.role === 'sector' ? ' <span class="role-chip">Sector</span>' : '') + '</h4><div class="muted mono">' + esc(d.ip) + ' · ' + esc(det.model || det.board || TYPE_LABELS[d.type] || d.type) + '</div></div>' +
                 '<span class="status-badge ' + cs.badge + '" title="' + esc(cs.hint) + '">● ' + esc(cs.label) + '</span>' +
             '</header>' +
             sparkline(d.history) +
@@ -998,7 +1186,44 @@
         var near = endRole(d) || (peer ? (endRole(peer) ? otherRole(endRole(peer)) : (isFarEnd(d) ? 'Master' : 'Slave')) : 'Slave');
         return { near: near, far: peer ? (endRole(peer) || otherRole(near)) : otherRole(near) };
     }
-    function modelOf(d) { var det = (d.lastTest && d.lastTest.details) || {}; return det.model || TYPE_LABELS[d.type] || d.type; }
+    function modelOf(d) { var det = (d.lastTest && d.lastTest.details) || {}; return det.model || det.board || TYPE_LABELS[d.type] || d.type; }
+
+    // ----- What the device is: brand, model and firmware, for the top of the card -----
+    var BRAND_BY_TYPE = { mikrotik: 'MikroTik', cisco: 'Cisco', ubnt: 'Ubiquiti', mimosa: 'Mimosa', tplink: 'TP-Link' };
+    var BRAND_BY_METHOD = { airos: 'Ubiquiti', mimosa: 'Mimosa', mikrotik: 'MikroTik', 'mikrotik-ssl': 'MikroTik', tplink: 'TP-Link' };
+    // A switch or an OLT read over SNMP often names its maker at the start of its description.
+    var BRAND_IN_TEXT = /^(Cisco|Huawei|ZTE|MikroTik|RouterOS|Ubiquiti|TP-Link|Mimosa|Juniper|Aruba|D-Link|Netgear|BDCOM|V-SOL|VSOL|C-Data|FiberHome|Raisecom)\b/i;
+    var BRAND_SPELLING = { routeros: 'MikroTik', vsol: 'V-SOL' };
+    function brandOf(d) {
+        var det = (d.lastTest && d.lastTest.details) || {};
+        if (BRAND_BY_TYPE[d.type]) return BRAND_BY_TYPE[d.type];
+        var m = BRAND_IN_TEXT.exec(String(det.description || ''));
+        if (m) return BRAND_SPELLING[m[1].toLowerCase()] || m[1];
+        return BRAND_BY_METHOD[d.method] || '';
+    }
+    // Firmware in a short form: "RouterOS 6.49.13", "airOS 8.7.11", "IOS 15.1".
+    function firmwareOf(d) {
+        var det = (d.lastTest && d.lastTest.details) || {};
+        var fw = String(det.firmware || det.version || '').replace(/\s*\(.*\)\s*$/, '').trim();
+        var brand = brandOf(d);
+        if (!fw) {
+            var ios = /Cisco IOS.*?Version ([\d.]+)/i.exec(String(det.description || ''));
+            return ios ? 'IOS ' + ios[1] : '';
+        }
+        if (brand === 'MikroTik' && /^\d/.test(fw)) return 'RouterOS ' + fw;
+        if (brand === 'Ubiquiti' && /v\d/.test(fw)) return 'airOS ' + fw.replace(/^.*?v(?=\d)/, '');
+        return /^\d/.test(fw) ? 'v' + fw : fw;
+    }
+    // A small word next to the brand when it says something the brand does not: what the device does.
+    function roleChip(d) {
+        var k = d.metrics && d.metrics.kind;
+        if (d.role === 'sector' || k === 'stations') return 'Sector';
+        if (d.role === 'backhaul') return 'Backhaul';
+        if (d.type === 'olt' || k === 'onus') return 'OLT';
+        if (d.type === 'onu') return 'ONU';
+        if (d.type === 'switch' || k === 'switch') return 'Switch';
+        return '';
+    }
 
     function backhaulCard(d) {
         var state = d.online === true ? 'online' : (d.online === false ? 'offline' : 'unknown');
@@ -1051,8 +1276,8 @@
         if (has(mx.ccq) || has(r.ccq)) t.push(['CCQ', (has(r.ccq) ? r.ccq : mx.ccq) + '%', Number(has(r.ccq) ? r.ccq : mx.ccq)]);
         if (has(r.noise)) t.push(['Noise', dbm(r.noise)]);
         if (has(r.txRate) || has(r.rxRate)) t.push(['PHY tx/rx', (r.txRate || '–') + '/' + (r.rxRate || '–')]);
-        var top = mx.interfaces && mx.interfaces[0];
-        if (top && has(top.rxBps)) { t.push(['↓ Down', bps(top.rxBps)]); t.push(['↑ Up', bps(top.txBps)]); }
+        var top = chosenIface(mx, d.id); // the interface picked in the traffic table (the first one by default)
+        if (top && has(top.rxBps)) { t.push(['↓ Download', bps(top.rxBps)]); t.push(['↑ Upload', bps(top.txBps)]); }
         if (has(r.freq)) t.push(['Frequency', r.freq]);
         if (has(r.chanbw)) t.push(['Channel', r.chanbw + ' MHz']);
         if (has(r.txpower)) t.push(['Tx power', dbm(r.txpower)]);
@@ -1064,10 +1289,8 @@
         if (has(mx.memPct)) t.push(['RAM', pct(mx.memPct) + '%', pct(mx.memPct), true]);
         if (has(mx.stationCount)) t.push(['Clients', mx.stationCount]);
         if (has(mx.onuCount)) t.push(['ONUs online', mx.onuOnline + ' / ' + mx.onuCount]);
+        // Average latency has its own chart below, and how long it has been up is in System.
         t.push(['Latency', ms(d.latencyMs), d.latencyMs == null ? NaN : Number(d.latencyMs)]);
-        t.push(['Avg latency', ms(d.avgLatencyMs)]);
-        t.push(['Uptime', d.uptimePct === null ? '–' : d.uptimePct + '%']);
-        if (has(mx.uptime)) t.push(['Up for', mx.uptime]);
         // Plain traffic-light colours so a weak number stands out.
         var tone = function (x) {
             var n = x[2];
@@ -1080,11 +1303,11 @@
             return '';
         };
         var tile = function (x) { return '<div class="stat-tile"><div class="k">' + esc(x[0]) + '</div><div class="v ' + tone(x) + '">' + esc(x[1]) + '</div></div>'; };
-        var KEY = ['Signal', 'SNR', 'Clients', 'ONUs online', '↓ Down', '↑ Up', 'Latency', 'CPU', 'RAM'];
-        var key = KEY.map(function (k) { return t.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean).slice(0, 6);
+        // One grid, no fold: the most important readings first, then the rest.
+        var KEY = ['Signal', 'SNR', 'Clients', 'ONUs online', '↓ Download', '↑ Upload', 'Latency', 'CPU', 'RAM'];
+        var key = KEY.map(function (k) { return t.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean);
         var rest = t.filter(function (x) { return key.indexOf(x) < 0; });
-        return '<div class="stat-grid key">' + key.map(tile).join('') + '</div>' +
-            (rest.length ? '<details class="more-readings"><summary>More readings (' + rest.length + ')</summary><div class="stat-grid">' + rest.map(tile).join('') + '</div></details>' : '');
+        return '<div class="stat-grid key stat-all">' + key.concat(rest).map(tile).join('') + '</div>';
     }
 
     // ----- Wide two-ended view for a backhaul link -----
@@ -1185,15 +1408,67 @@
                 '<button type="button" class="btn-secondary btn-sm" data-maint="end" data-mid="' + esc(d.maintenance.id) + '">End maintenance</button><span class="muted" id="maint-msg" role="status"></span></div>' +
                 '<p class="muted">No alerts and no messages for this device until then.</p>';
         }
-        var canNote = window.TowerDesk.role !== 'viewer' && CAN_EDIT;
-        if (canNote || d.notes) {
-            h += '<div class="notes-box"><label for="dev-notes"><strong>Notes</strong> <span class="muted">where it is, who installed it, what to know on a visit. Never passwords.</span></label>' +
-                '<textarea id="dev-notes" rows="3" maxlength="1000"' + (canNote ? '' : ' readonly') + ' data-notes-for="' + esc(d.id) + '">' + esc(d.notes || '') + '</textarea>' +
-                (canNote ? '<div class="ops-row"><button type="button" class="btn-secondary btn-sm" data-notes-save>Save note</button><span class="muted" id="notes-msg" role="status"></span></div>' : '') + '</div>';
-        }
+        h += notesBlock(d);
         if (dep) h += '<p class="ops-impact">If this goes down: <strong>' + esc(dep) + '</strong>.</p>';
         if (imp && imp.customers) h += '<button type="button" class="btn-secondary btn-sm" data-tell="' + esc(d.id) + '">Tell customers…</button>';
         return h + '</div>';
+    }
+    // ----- Notes: one or two lines of text with a small Edit button, or a small "Add a note" -----
+    // notes.id: the device whose note is being edited (null when none is). The draft is kept here
+    // so a refresh draws the box again with what was typed.
+    var notes = { id: null, draft: '', msg: '', busy: false };
+    function notesBlock(d) {
+        var canNote = window.TowerDesk.role !== 'viewer' && CAN_EDIT;
+        var text = d.notes || '';
+        if (canNote && notes.id === d.id) {
+            return '<div class="notes-box notes-edit"><label for="dev-notes" class="notes-k">Note</label>' +
+                '<textarea id="dev-notes" rows="2" maxlength="1000" dir="auto" aria-describedby="notes-hint" data-notes-for="' + esc(d.id) + '">' + esc(notes.draft) + '</textarea>' +
+                '<div class="ops-row"><button type="button" class="btn-primary btn-sm" data-notes="save"' + (notes.busy ? ' disabled' : '') + '>' + (notes.busy ? 'Saving…' : 'Save') + '</button>' +
+                '<button type="button" class="btn-secondary btn-sm" data-notes="cancel"' + (notes.busy ? ' disabled' : '') + '>Cancel</button>' +
+                '<span class="muted notes-hint" id="notes-hint">Where it is, who installed it. Never passwords.</span>' +
+                '<span class="muted" id="notes-msg" role="status">' + esc(notes.msg) + '</span></div></div>';
+        }
+        if (text) {
+            return '<div class="notes-box note-view"><span class="notes-k">Note</span><p class="note-text" dir="auto">' + esc(text) + '</p>' +
+                (canNote ? '<button type="button" class="link-btn note-edit" data-notes="edit" aria-label="Edit the note">Edit</button>' : '') +
+                (notes.msg ? '<span class="muted" id="notes-msg" role="status">' + esc(notes.msg) + '</span>' : '') + '</div>';
+        }
+        return canNote ? '<div class="notes-box note-none"><button type="button" class="link-btn" data-notes="edit">+ Add a note</button></div>' : '';
+    }
+    function redrawDetail() {
+        var dd = connDevice();
+        var b = document.getElementById('detail-modal-body');
+        if (dd && b) drawDetail(b, dd);
+    }
+    function notesFocus() { var ta = document.getElementById('dev-notes'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+    function notesAct(what) {
+        var d = connDevice();
+        if (!d) return;
+        if (what === 'edit') { notes = { id: d.id, draft: d.notes || '', msg: '', busy: false }; redrawDetail(); notesFocus(); return; }
+        if (what === 'cancel') {
+            notes = { id: null, draft: '', msg: '', busy: false }; redrawDetail();
+            var ed = document.querySelector('#detail-modal-body [data-notes="edit"]'); if (ed) ed.focus();
+            return;
+        }
+        if (what !== 'save' || notes.busy) return;
+        var ta = document.getElementById('dev-notes');
+        if (ta) notes.draft = ta.value;
+        var mine = notes, value = notes.draft;
+        notes.busy = true; notes.msg = '';
+        redrawDetail();
+        fetch('/api/devices/' + encodeURIComponent(d.id) + '/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: value }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                if (notes !== mine) return;
+                notes.busy = false;
+                if (j.error) { notes.msg = j.error; redrawDetail(); notesFocus(); return; }
+                // Show the saved text right away; the next reading carries it too.
+                var dd = lastData && lastData.devices.find(function (x) { return x.id === d.id; });
+                if (dd) dd.notes = value.trim() ? value : '';
+                notes = { id: null, draft: '', msg: value.trim() ? 'Saved.' : '', busy: false };
+                redrawDetail();
+                var ed = document.querySelector('#detail-modal-body [data-notes="edit"]'); if (ed) ed.focus();
+            })
+            .catch(function () { if (notes !== mine) return; notes.busy = false; notes.msg = 'Could not reach TowerDesk.'; redrawDetail(); });
     }
     function maintMsg(t) { var el = document.getElementById('maint-msg'); if (el) el.textContent = t; }
     // End a maintenance window that is running (the only thing left to do with one from the card).
@@ -1268,18 +1543,15 @@
     function detailBody(d) {
         var cs = window.TowerDesk.connState(d);
         var det = (d.lastTest && d.lastTest.details) || {};
-        var roleLabel = { backhaul: 'Backhaul link', sector: 'Sector (PtMP)', device: 'Device' }[d.role] || 'Device';
-        var ROLE_TEXT = { backhaul: 'Backhaul: a point-to-point link between two towers', sector: 'Sector: point to multipoint, one radio serving many customers', device: 'Device' };
-        var BRAND_TEXT = { mikrotik: 'MikroTik (RouterOS)', cisco: 'Cisco', ubnt: 'Ubiquiti', mimosa: 'Mimosa', tplink: 'TP-Link', onu: 'ONU (fibre customer box)', olt: 'OLT (fibre head-end)', other: 'Not identified yet' };
-        var failText = { auth: 'the device rejected the saved username/password', timeout: 'timed out: ping works, but the login page did not answer', refused: 'refused: that login service is closed' };
-        var lastTest = d.lastTest ? (d.lastTest.ok ? '✓ ' + (d.lastTest.summary || 'OK') : '✗ ' + (failText[window.TowerDesk.loginProblem(d.lastTest.error)] || d.lastTest.error || 'failed')) : '';
-        var info = [
-            ['Address', d.ip + (d.port && d.method !== 'ping' ? ':' + d.port : '')],
-            ['Brand', (d.type && d.type !== 'other' ? BRAND_TEXT[d.type] : ({ airos: 'Ubiquiti (airOS)', mimosa: 'Mimosa', mikrotik: 'MikroTik (RouterOS)', 'mikrotik-ssl': 'MikroTik (RouterOS)', tplink: 'TP-Link' }[d.method] || BRAND_TEXT.other)) || d.type],
-            ['Model', det.model],
-            ['Role', ROLE_TEXT[d.role] || 'Device'],
-            ['Firmware', det.firmware || (det.version ? 'v' + det.version : '')]
-        ].concat(d.lastTest && !d.lastTest.ok ? [['Last test', lastTest]] : []).filter(function (x) { return x[1]; });
+        // What it is, on one line next to the address: "MikroTik · CHR", firmware small after it.
+        var brand = brandOf(d), model = det.model || det.board || '';
+        var fw = firmwareOf(d), chip = roleChip(d);
+        var what = [brand, model].filter(Boolean).join(' · ') || (chip ? '' : (d.type !== 'other' && TYPE_LABELS[d.type]) || '');
+        var unknown = !what && !chip;
+        // When the last test failed, one plain warning line (the full address/brand list is gone).
+        var failText = { auth: 'the device rejected the saved username and password', timeout: 'ping works, but the login did not answer in time', refused: 'that login service is closed on the device' };
+        var failed = !!(d.lastTest && !d.lastTest.ok);
+        var lastFail = failed ? (failText[window.TowerDesk.loginProblem(d.lastTest.error)] || d.lastTest.error || '') : '';
         var mxk = d.metrics && d.metrics.kind;
         var isSta = d.online !== false && mxk === 'stations', isOnu = d.online !== false && mxk === 'onus';
         var isSw = d.online !== false && mxk === 'switch';
@@ -1290,17 +1562,22 @@
         var tabs = tabbed ? '<div class="d-tabs" role="tablist">' + [['overview', 'Overview']].concat(isSta ? [['advisor', 'Advisor']] : [], isSw ? [['ports', 'Ports (' + nPorts + ')']] : [['customers', (isSta ? 'Customers' : 'Fibre customers') + ' (' + nCust + ')']]).map(function (x) {
             return '<button type="button" role="tab" class="d-tab' + (tab === x[0] ? ' active' : '') + '" aria-selected="' + (tab === x[0]) + '" data-dtab="' + x[0] + '">' + esc(x[1]) + '</button>';
         }).join('') + '</div>' : '';
-        var overview = (d.role === 'backhaul' ? linkHero(d) : '') +
-            '<dl class="kv detail-kv">' + info.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' + opsBlock(d) +
+        var overview = (failed ? '<p class="dt-warn"><span aria-hidden="true">⚠ </span>' + (lastFail ? '<span>Last test failed:</span> <span>' + esc(lastFail) + '</span>' : '<span>The last test failed.</span>') + '</p>' : '') +
+            (d.role === 'backhaul' ? linkHero(d) : '') + opsBlock(d) +
             '<h4 class="detail-sec">Live</h4>' + statGrid(d) +
             '<h4 class="detail-sec">Latency, last 10 minutes</h4>' + latencyChart(d.history) +
-            (d.online === false ? '' : '<h4 class="detail-sec">Traffic' + (mxk === 'stations' ? '' : ' &amp; ' + (mxk === 'clients' ? 'clients' : 'interfaces')) + '</h4>' + metricsBlock(d.metrics) + systemBlock(d.metrics));
+            (d.online === false ? '' : '<h4 class="detail-sec">Traffic' + (mxk === 'stations' ? '' : ' &amp; ' + (mxk === 'clients' ? 'clients' : 'interfaces')) + '</h4>' + metricsBlock(d.metrics, d.id) + systemBlock(d.metrics));
         var pane = tab === 'ports' ? portsBlock(d.metrics)
             : tab === 'advisor' ? advisorBlock(d)
             : tab === 'customers' ? (isSta ? registrationBlock(d.metrics) : onuBlock(d.metrics))
             : overview;
         return '<div class="detail-top">' +
-                '<div><h3>' + esc(d.name) + '</h3><div class="muted mono">' + esc(d.ip) + ' · ' + esc(roleLabel) + '</div></div>' +
+                // The dot stays with the address, so a wrapped line never starts with it on a phone.
+                '<div class="dt-id"><h3>' + esc(d.name) + '</h3><div class="dt-sub"><span class="dt-ip"><bdi class="mono" dir="ltr">' + esc(d.ip) + '</bdi>' + (what || unknown ? '<span class="dt-dot" aria-hidden="true"> ·</span>' : '') + '</span>' +
+                    (what ? '<bdi class="dt-what mono" dir="ltr">' + esc(what) + '</bdi>' : '') +
+                    (unknown ? '<span class="muted">Not identified yet</span>' : '') +
+                    (fw ? ' <bdi class="dt-fw mono" dir="ltr">' + esc(fw) + '</bdi>' : '') +
+                    (chip ? ' <span class="role-chip">' + esc(chip) + '</span>' : '') + '</div></div>' +
                 '<span class="status-badge ' + cs.badge + '">● ' + esc(cs.label) + '</span>' +
             '</div>' +
             '<div class="detail-actions">' +
@@ -1329,6 +1606,7 @@
             if (e.target === m || e.target.closest('.close-btn')) closeDetail();
         });
         m.addEventListener('input', function (e) {
+            if (e.target.id === 'dev-notes') { notes.draft = e.target.value; return; }
             if (e.target.id !== 'onu-filter') return;
             onuFilter = e.target.value;
             var d = lastData && lastData.devices.find(function (x) { return x.id === detailId; });
@@ -1366,6 +1644,8 @@
             if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT' || !e.target.closest('#conn-form')) return;
             if (e.target.type === 'checkbox' || e.target.type === 'radio') return;
             e.preventDefault();
+            var cd = connDevice();
+            if (cd && snmpSetupShown(connMode(cd))) return; // Connect is hidden then; a write only starts from its own button
             connGo();
         });
         return m;
@@ -1374,7 +1654,7 @@
         if (!lastData) return;
         var d = lastData.devices.find(function (x) { return x.id === id; });
         if (!d) return;
-        if (detailId !== id) { detailTab = 'overview'; connOpen = false; conn = blankConn(); }
+        if (detailId !== id) { detailTab = 'overview'; connOpen = false; conn = blankConn(); notes = { id: null, draft: '', msg: '', busy: false }; }
         detailId = id;
         var m = ensureModal();
         var isLink = d.role === 'backhaul';
@@ -1427,6 +1707,8 @@
         if (pw) pw.value = '';
         adv = blankAdv();
         onuFilter = '';
+        ifacePick = {}; // the chosen interface is kept only while the card is open
+        notes = { id: null, draft: '', msg: '', busy: false };
         if (mo) mo.style.display = 'none';
         if (wasOpen) returnFocus();
     }

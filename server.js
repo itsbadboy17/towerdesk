@@ -566,6 +566,18 @@ app.post('/api/lab/start', async (req, res) => { try { const r = await lab.start
 app.post('/api/lab/stop', async (req, res) => { try { res.json(await lab.stop()); } catch (e) { res.status(500).json({ error: 'Could not stop the lab' }); } });
 app.post('/api/lab/config', (req, res) => { const r = lab.setConfig(req.body || {}); if (r.error) return res.status(400).json(r); res.json(r); });
 
+// SNMP on a device: look whether it is switched on (read-only), preview, and set it up (MikroTik, write switch).
+const snmpsetup = require('./src/snmpsetup');
+app.post('/api/devices/:id/snmp/check', async (req, res) => { try { res.json(await snmpsetup.check(req.params.id)); } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not check').slice(0, 240) }); } });
+app.post('/api/devices/:id/snmp/plan', (req, res) => { try { res.json(snmpsetup.plan(req.params.id)); } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });
+app.post('/api/devices/:id/snmp/setup', async (req, res) => {
+  try {
+    const r = await snmpsetup.setup(req.params.id, req.body);
+    if (r.switched) { try { require('./src/metrics').forget(req.params.id); monitor.tick(); } catch (e) { /* optional */ } }
+    res.json(r);
+  } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not set up SNMP').slice(0, 240) }); }
+});
+
 // Speed check: is the provider giving full speed on each path (GGC, FNA, Akamai, Cloudflare, international)?
 // Measured through an unshared PPPoE test session, from this PC (laptop) or from the main MikroTik (router).
 // The only feature that uses the internet, and only when the owner presses Start. Router runs need the write switch.
@@ -576,10 +588,11 @@ app.get('/api/speedcheck', async (req, res) => {
   res.json(Object.assign({ history: speedcheck.history(), pppoe: pp, writeOn: provision.settings().allowWrite }, speedcheck.getSettings()));
 });
 app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
+app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
 app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });
 ['laptop', 'router'].forEach((mode) => app.post('/api/speedcheck/run/' + mode, async (req, res) => {
   try { res.json({ ok: true, run: await (mode === 'laptop' ? speedcheck.runLaptop() : speedcheck.runRouter()) }); }
-  catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'The speed check failed').slice(0, 240) }); }
+  catch (e) { res.status(e.status || 200).json({ ok: false, lost: e.lost === true, error: String(e.message || 'The speed check failed').slice(0, 400) }); }
 }));
 
 // Set up a device (page /provision). A radio from a template: plan is read-only; apply needs the admin's "allow writing" switch (off by default).

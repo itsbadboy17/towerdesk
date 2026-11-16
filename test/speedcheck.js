@@ -167,13 +167,25 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.ok(S.inList('10.20.5.9', list)); assert.ok(S.inList('185.60.216.35', list)); assert.ok(!S.inList('8.8.8.8', list)); assert.ok(!S.inList('', list));
   });
   await check('a laptop run marks a download outside its address list as not confirmed', async () => {
-    S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fna/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
+    S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fna|whatsapp/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
     S.setSettings({ paths: P({ fna: { addressList: 'FNA' }, ggc: { addressList: 'GGC' } }) });
     const run = await S.runLaptop();
     assert.strictEqual(run.onPppoe, true);
     assert.strictEqual(run.results.find((r) => r.key === 'fna').confirmed, false);
     assert.strictEqual(run.results.find((r) => r.key === 'ggc').confirmed, true);
     assert.ok(!JSON.stringify(run).includes('Pp-s3cret'));
+  });
+  await check('paths are checked one at a time: the others wait, finished ones are done', async () => {
+    const seen = [];
+    S._use({ measure: async (u) => { seen.push(S.progress().steps.map((s) => s.state).join(',')); return { ok: true, mbps: 12.34, bytes: 1, ms: 1, ip: '10.20.0.1', host: 'x' }; } });
+    S.setSettings({ paths: P() });
+    await S.runLaptop();
+    const keys = S.progress().steps.filter((s) => s.state !== 'skipped');
+    assert.strictEqual(seen[0].split(',').filter((x) => x === 'running').length, 1, 'only one path runs at a time');
+    assert.ok(seen[0].includes('waiting'), 'the rest wait');
+    assert.ok(/done.*running/.test(seen[1]), 'the first is done when the second starts');
+    assert.ok(keys.every((s) => s.state === 'done' && s.mbps === 12), 'all done with their speed');
+    assert.strictEqual(S.progress().running, false);
   });
 
   // ---------- B: router run against a fake RouterOS ----------
@@ -200,7 +212,18 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
       },
       close: () => {}
     });
-    S._use({ openApi: async () => mk(), sleep: async (ms) => { st.clock += ms; }, now: () => st.clock, finalUrl: async (u) => u });
+    // The safe-mode terminal: changes are tracked, and undo() (Ctrl+D) takes them all back.
+    const safe = () => ({
+      get lost() { return !!st.lostNow; },
+      run: async (line) => {
+        st.log.push('SAFE ' + line);
+        if (o.loseAt && line.includes(o.loseAt)) { st.lostNow = true; throw Object.assign(new Error('The router stopped answering.'), { kind: 'lost' }); }
+        const m = /^(\/[\w\/-]+)\/add /.exec(line); if (m) st.items.push({ menu: m[1], '.id': '*' + st.items.length, safe: true });
+        return '';
+      },
+      undo: async () => { st.undone = true; st.items = st.items.filter((i) => !i.safe); return { undone: 'ctrl-d' }; }
+    });
+    S._use({ openApi: async () => mk(), openSafe: async () => { if (o.noSsh) throw new Error('ssh refused'); return safe(); }, sleep: async (ms) => { st.clock += ms; }, now: () => st.clock, finalUrl: async (u) => u });
     return st;
   }
   await check('router run: refused while writing is switched off, nothing sent', async () => {
@@ -219,12 +242,23 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.strictEqual(run.mode, 'router'); assert.strictEqual(run.results.length, 5);
     run.results.forEach((r) => { assert.ok(r.ok, r.error); assert.ok(r.mbps > 14 && r.mbps < 16, 'mbps ' + r.mbps); });
     assert.strictEqual(st.items.length, 0, 'everything removed');
-    const firstAdd = st.log.findIndex((l) => /\/add/.test(l)), firstPrintComment = st.log.findIndex((l) => /\?comment=/.test(l));
+    const firstAdd = st.log.findIndex((l) => l.startsWith('SAFE ')), firstPrintComment = st.log.findIndex((l) => /\?comment=/.test(l));
     assert.ok(firstPrintComment < firstAdd, 'leftovers cleaned before adding');
-    assert.ok(st.log.some((l) => /pppoe-client\/add .*=password=Pp-s3cret/.test(l)), 'the real password is sent to the router');
-    assert.ok(st.log.some((l) => l.startsWith('/ip/firewall/mangle/add') && l.includes('=src-address=10.99.99.50')), 'marks only the test session address');
+    assert.ok(st.log.some((l) => l.startsWith('SAFE /interface/pppoe-client/add') && l.includes('password=Pp-s3cret')), 'the test session is added in safe mode, with the real password');
+    assert.ok(st.log.some((l) => l.startsWith('SAFE /ip/firewall/mangle/add') && l.includes('src-address=10.99.99.50')), 'marks only the test session address');
+    assert.ok(!st.log.some((l) => !l.startsWith('SAFE ') && l.split(' ')[0].endsWith('/add')), 'nothing is added outside safe mode');
+    assert.strictEqual(st.undone, true, 'safe mode is left with Ctrl+D (undo)');
     const fetches = st.log.filter((l) => l.startsWith('/tool/fetch'));
     assert.ok(fetches.length > 0 && fetches.every((l) => l.includes('=src-address=10.99.99.50')), 'downloads leave from the test session address');
+  });
+  await check('router run: no SSH means no run (it never changes the router outside safe mode)', async () => {
+    const st = fakeRouter({ noSsh: true });
+    await assert.rejects(() => S.runRouter({ seconds: 2, warmupMs: 200 }), /safe mode, over SSH/); assert.ok(!st.log.some((l) => l.startsWith('SAFE ')));
+  });
+  await check('router run: if the router stops answering, the owner is told plainly and safe mode undoes it', async () => {
+    const st = fakeRouter({ loseAt: 'mangle' });
+    await assert.rejects(() => S.runRouter({ seconds: 2, warmupMs: 200 }), (e) => e.lost === true && /stopped answering/.test(e.message) && /safe mode/.test(e.message));
+    assert.strictEqual(st.items.filter((i) => i.safe).length, 0);
   });
   await check('router run: a test session that never comes up is reported and still cleaned up', async () => {
     const st = fakeRouter({ neverUp: true });
@@ -241,6 +275,19 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     const a = S.runRouter({ seconds: 2, warmupMs: 200 });
     await assert.rejects(() => S.runLaptop(), /already running/);
     await a;
+  });
+
+  await check('safe-mode prompt as RouterOS 6.49 really prints it, and a command only ends on a new line', () => {
+    const { SAFE_PROMPT, DONE } = require('../src/transports/mikrotik-safe');
+    assert.ok(SAFE_PROMPT.test('[admin@Master] <SAFE> '));
+    assert.ok(!DONE.test('\r[admin@Master] <SAFE> /ip firewall address-list \r[admin@Master] <SAFE> '), 'the redraw while typing is not the end');
+    assert.ok(DONE.test('comment="TowerDesk probe"\r\n\r\r\r\r[admin@Master] <SAFE> '));
+    assert.ok(DONE.test('done\r\n[admin@Master] > '));
+  });
+  await check('safe-mode terminal lines use the form RouterOS 6 and 7 both accept', () => {
+    const { cliLine } = require('../src/transports/mikrotik-safe');
+    assert.strictEqual(cliLine('/interface/pppoe-client/add name=td-speed comment="TowerDesk speed check"'), '/interface pppoe-client add name=td-speed comment="TowerDesk speed check"');
+    assert.strictEqual(cliLine('/ip/route/add dst-address=0.0.0.0/0'), '/ip route add dst-address=0.0.0.0/0');
   });
 
   if (fails) { console.log('\n' + fails + ' speed check test(s) failed'); process.exit(1); }

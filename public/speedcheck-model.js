@@ -13,12 +13,13 @@
 
     var COMMENT = 'TowerDesk speed check';
     var IFACE = 'td-speed';
-    // Default test files. The cache paths (GGC, FNA, Akamai) must be confirmed on a real Iraqi line: the owner can
-    // change any of them on the page.
+    // Default test files, checked from an Iraqi line on 2026-11-17: Akamai (Steam's Akamai host) came from the local
+    // Akamai range (109.230.127.x, the same as TikTok); the FNA file (WhatsApp's app, on Meta's network) came from Meta
+    // abroad from that line, so whether a tower's FNA serves it is shown by 'Came from'. The owner can change any of them.
     var DEFAULT_PATHS = [
         { key: 'ggc', name: 'GGC', about: 'Google cache: YouTube, Play Store', url: 'https://redirector.gvt1.com/edgedl/chrome/install/GoogleChromeStandaloneEnterprise64.msi', expectedMbps: null, addressList: '' },
-        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: '', expectedMbps: null, addressList: '' },
-        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: '', expectedMbps: null, addressList: '' },
+        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: 'https://www.whatsapp.com/android/current/WhatsApp.apk', expectedMbps: null, addressList: '' },
+        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: 'https://cdn.akamai.steamstatic.com/client/installer/steam.dmg', expectedMbps: null, addressList: '' },
         { key: 'cloudflare', name: 'Cloudflare', about: 'Cloudflare network', url: 'https://speed.cloudflare.com/__down?bytes=25000000', expectedMbps: null, addressList: '' },
         { key: 'intl', name: 'International', about: 'Not cached in Iraq', url: 'https://proof.ovh.net/files/100Mb.dat', expectedMbps: null, addressList: '' }
     ];
@@ -84,8 +85,14 @@
         var unjudged = rows.filter(function (r) { return r.state === 'measured'; });
         var overall, sentence;
         if (low.length) { overall = 'provider-low'; sentence = low.map(function (r) { return r.name; }).join(', ') + (low.length === 1 ? ' is' : ' are') + ' too slow on the test connection. That is on the provider side: call your provider with this result.'; }
-        else if (unsure.length) { overall = 'unclear'; sentence = 'Not every path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + '). The rest are at full speed.'; }
-        else if (unjudged.length) { overall = 'unjudged'; sentence = 'No problem found on the paths that could be judged. ' + unjudged.map(function (r) { return r.name; }).join(', ') + (unjudged.length === 1 ? ' was' : ' were') + ' measured, but need the speed your provider gives to say whether that is right: ask your provider and enter it in the settings below.'; }
+        else if (unsure.length) {
+            overall = 'unclear';
+            var okRows = rows.filter(function (r) { return r.state === 'ok'; });
+            sentence = !okRows.length && !unjudged.length
+                ? 'No path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + '). Check that the PPPoE test account reaches the internet, then try again.'
+                : 'Not every path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + ').' + (okRows.length ? ' ' + okRows.map(function (r) { return r.name; }).join(', ') + (okRows.length === 1 ? ' is' : ' are') + ' at full speed.' : '');
+        }
+        else if (unjudged.length) { overall = 'unjudged'; sentence = 'No problem found on the paths that could be judged. ' + unjudged.map(function (r) { return r.name; }).join(', ') + (unjudged.length === 1 ? ' was' : ' were') + ' measured, but need the speed your provider gives to say whether that is right: ask your provider and enter it in Settings.'; }
         else { overall = 'provider-ok'; sentence = (skipped.length ? 'Every path that was checked is at full speed' : 'Every path is at full speed') + '. The provider side is fine: the problem is in your network or at the customer.' + (skipped.length ? ' Not checked (no test file set): ' + skipped.map(function (r) { return r.name; }).join(', ') + '.' : ''); }
         return { rows: rows, overall: overall, sentence: sentence };
     }

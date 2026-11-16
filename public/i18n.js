@@ -566,10 +566,77 @@
         'Saved encrypted. Leave empty to keep the saved one.': 'تُحفظ مشفّرة. اتركها فارغة للإبقاء على المحفوظة.',
         'The MikroTik connected to your provider. Used for router checks and for the address lists.': 'الميكروتك المتصل بالمزوّد. يُستخدم لفحص الراوتر ولقوائم العناوين.',
         'This computer is not on a PPPoE connection': 'هذا الحاسوب ليس على اتصال PPPoE',
+        'Dial the PPPoE test account on this computer first. Nothing on your routers changes.': 'اتصل بحساب PPPoE للاختبار على هذا الحاسوب أولاً. لا يتغيّر شيء في الراوترات.',
+        'The main MikroTik opens a short test session itself. Works from anywhere.': 'يفتح الميكروتك الرئيسي جلسة اختبار قصيرة بنفسه. يعمل من أي مكان.',
+        'The last 50 · click one to see it again': 'آخر 50 · اضغط على فحص لعرضه مجدداً', 'Last check:': 'آخر فحص:', 'Loading…': 'جارٍ التحميل…',
+        'Speed check settings': 'إعدادات فحص السرعة', 'Paths': 'المسارات', 'For checks from the main router': 'لفحوصات الراوتر الرئيسي', 'Save': 'حفظ', 'Cancel': 'إلغاء',
+        'Test file': 'ملف الاختبار', 'Address list': 'قائمة العناوين', 'Use the suggested file': 'استخدم الملف المقترح', 'Not set: ask your provider for a file on this path': 'غير محدد: اطلب من المزوّد ملفاً على هذا المسار',
+        'Expected speeds are optional: ask your provider what the test account should get on each path. With them, each result gets a clear verdict.': 'السرعات المتوقعة اختيارية: اسأل المزوّد عن السرعة المفروضة لحساب الاختبار على كل مسار. عندها تحصل كل نتيجة على حكم واضح.',
+        'Only used by "From the main router". The test runs in RouterOS safe mode over SSH: if the router loses contact with TowerDesk, it undoes the test by itself.': 'يُستخدم فقط في "من الراوتر الرئيسي". يجري الفحص في الوضع الآمن لـ RouterOS عبر SSH: إذا فقد الراوتر الاتصال بـ TowerDesk يتراجع عن الفحص بنفسه.',
+        'The MikroTik connected to your provider. Also used for the address lists.': 'الميكروتك المتصل بالمزوّد. يُستخدم أيضاً لقوائم العناوين.',
+        'of': 'من أصل', 'expected': 'متوقعة', 'Waiting': 'بالانتظار', 'Testing…': 'جارٍ الفحص…',
+        'Reading the main router…': 'جارٍ قراءة الراوتر الرئيسي…', 'Opening safe mode…': 'جارٍ فتح الوضع الآمن…',
+        'Starting the PPPoE test session (safe mode)…': 'جارٍ تشغيل جلسة PPPoE للاختبار (الوضع الآمن)…',
+        'Leaving safe mode: undoing the test settings…': 'جارٍ الخروج من الوضع الآمن: إلغاء إعدادات الفحص…', 'Checking where each file came from…': 'جارٍ التحقق من مصدر كل ملف…', 'Runs in safe mode on': 'يجري في الوضع الآمن على',
+        'A PPPoE test session can upset a master, slave or other configuration. TowerDesk makes the change in RouterOS safe mode and never saves it: when the test ends it is undone, and if the router loses contact with TowerDesk during the test, RouterOS undoes it by itself.': 'قد تؤثر جلسة PPPoE للاختبار على إعدادات الماستر أو السلايف أو غيرها. يجري TowerDesk التغيير في الوضع الآمن لـ RouterOS ولا يحفظه أبداً: عند انتهاء الفحص يُلغى، وإذا فقد الراوتر الاتصال بـ TowerDesk أثناء الفحص يلغيه RouterOS بنفسه.',
+        'Where the test runs': 'مكان إجراء الفحص', 'Where the file came from': 'مصدر الملف', 'Reading the main router…': 'جارٍ قراءة الراوتر الرئيسي…', 'Saving…': 'جارٍ الحفظ…',
+        'Check the highlighted fields.': 'تحقق من الحقول المحددة.', 'Could not reach TowerDesk.': 'تعذّر الوصول إلى TowerDesk.', 'Could not copy.': 'تعذّر النسخ.', 'The speed check failed.': 'فشل فحص السرعة.',
+        'Writing to routers is switched off. An admin can switch it on in Settings (Device setup).': 'الكتابة على الراوترات متوقفة. يمكن للمدير تشغيلها من الإعدادات (إعداد الأجهزة).',
         'Every path is at full speed. The provider side is fine: the problem is in your network or at the customer.': 'كل المسارات بالسرعة الكاملة. جهة المزوّد سليمة: المشكلة في شبكتك أو عند المشترك.',
         'This computer was not on a PPPoE connection, so the result includes your whole office network, not only the provider. Dial the PPPoE test account and check again.': 'لم يكن هذا الحاسوب على اتصال PPPoE، لذا تشمل النتيجة شبكة مكتبك كلها وليس المزوّد فقط. اتصل بحساب PPPoE للاختبار وأعد الفحص.'
     };
     Object.keys(AR_SPEED).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) AR[k] = AR_SPEED[k]; });
+
+    // Device card on Monitoring: top line, notes, interfaces, connection box and SNMP setup.
+    var AR_CARD = {
+        'Not identified yet': 'لم يُتعرّف عليه بعد', 'Switch': 'سويتش', 'ONU': 'ONU', 'Last test failed:': 'فشل آخر اختبار:',
+        'the device rejected the saved username and password': 'رفض الجهاز اسم المستخدم وكلمة المرور المحفوظين',
+        'ping works, but the login did not answer in time': 'يرد على ping، لكن الدخول لم يرد في الوقت',
+        'that login service is closed on the device': 'خدمة الدخول هذه مغلقة على الجهاز', 'The last test failed.': 'فشل آخر اختبار.',
+        'Choose an interface to see its graph.': 'اختر منفذاً لرؤية رسمه البياني.',
+        'No traffic history for this interface yet': 'لا يوجد سجل حركة لهذا المنفذ بعد',
+        'Note': 'ملاحظة', 'Add a note': 'أضف ملاحظة', 'Edit the note': 'عدّل الملاحظة',
+        'Where it is, who installed it. Never passwords.': 'أين هو ومن ركّبه. لا تكتب كلمات مرور أبداً.',
+        'Automatic': 'تلقائي', 'Login': 'دخول', 'SNMP': 'SNMP', 'Community': 'Community', 'Community name': 'اسم الـ Community',
+        'Login or SNMP': 'دخول أو SNMP', 'A new one…': 'واحد جديد…',
+        'Try all my saved logins': 'جرّب كل بيانات الدخول المحفوظة', 'Try all my saved communities': 'جرّب كل الـ communities المحفوظة',
+        'Also save it for my other devices': 'احفظه أيضاً لأجهزتي الأخرى', 'Use ping only': 'استخدم ping فقط',
+        'Trying…': 'جارٍ التجربة…', 'Switching…': 'جارٍ التبديل…', 'Nothing is saved yet.': 'لا شيء محفوظ بعد.',
+        'Looking up what you saved…': 'جارٍ البحث عما حفظته…',
+        'TowerDesk tries each saved login and SNMP community on this device and keeps the first one that works.': 'يجرّب TowerDesk كل بيانات دخول وكل SNMP community محفوظة على هذا الجهاز ويُبقي أول واحدة تعمل.',
+        'You have not saved a login or an SNMP community yet. To add one, choose Login or SNMP, type it, and tick “Also save it for my other devices”.': 'لم تحفظ بيانات دخول أو SNMP community بعد. لإضافة واحدة اختر دخول أو SNMP، واكتبها، وحدّد «احفظه أيضاً لأجهزتي الأخرى».',
+        'TowerDesk stops logging in. You still see whether it is up and how fast it answers, but no signal and no traffic.': 'يتوقف TowerDesk عن الدخول. سترى هل الجهاز يعمل وسرعة رده، لكن بلا إشارة وبلا حركة.',
+        'Most devices use public until someone changes it.': 'معظم الأجهزة تستخدم public ما لم يغيّرها أحد.',
+        'You have no saved SNMP communities yet. Type the one for this device.': 'لا توجد SNMP communities محفوظة بعد. اكتب الخاصة بهذا الجهاز.',
+        'You have no saved logins yet. Type the one for this device.': 'لا توجد بيانات دخول محفوظة بعد. اكتب الخاصة بهذا الجهاز.',
+        'What to do with SNMP': 'ماذا تفعل بـ SNMP', 'I know the community': 'أعرف الـ community',
+        'Set up a new one for TowerDesk': 'أنشئ واحدة جديدة لـ TowerDesk',
+        'Looking inside the device…': 'جارٍ الفحص داخل الجهاز…',
+        'SNMP is switched off on this device.': 'SNMP مطفأ على هذا الجهاز.', 'SNMP is on.': 'SNMP يعمل.',
+        'TowerDesk adds a read-only community for itself and switches to it. Nothing else changes.': 'يضيف TowerDesk لنفسه community للقراءة فقط ثم ينتقل إليها. لا يتغير شيء آخر.',
+        'See what it will change': 'اعرض ما سيتغير', 'Set up SNMP': 'إعداد SNMP', 'Setting up…': 'جارٍ الإعداد…',
+        'Writing is switched off. An admin can switch it on in Settings (Device setup).': 'الكتابة متوقفة. يمكن للمدير تشغيلها من الإعدادات (إعداد الأجهزة).',
+        'Type a community anyway': 'اكتب community على أي حال', 'Loading the preview…': 'جارٍ تحميل المعاينة…',
+        'Could not load the preview.': 'تعذّر تحميل المعاينة.', 'Nothing to change.': 'لا شيء لتغييره.',
+        'Setup needs the preview first, and it could not be loaded.': 'الإعداد يحتاج المعاينة أولاً، وتعذّر تحميلها.',
+        'Add a read-only SNMP community to this device and switch TowerDesk to it?': 'إضافة SNMP community للقراءة فقط إلى هذا الجهاز وتحويل TowerDesk إليها؟',
+        'Setting up SNMP on the device…': 'جارٍ إعداد SNMP على الجهاز…',
+        'SNMP is on and TowerDesk now reads this device with it.': 'SNMP يعمل الآن ويقرأ TowerDesk هذا الجهاز به.',
+        'SNMP was set up, but TowerDesk could not read the device with it yet.': 'تم إعداد SNMP، لكن TowerDesk لم يستطع قراءة الجهاز به بعد.',
+        'SNMP is on. TowerDesk keeps the connection it had.': 'SNMP يعمل. يُبقي TowerDesk على الاتصال الذي كان لديه.',
+        'Setting up SNMP is not available in this version yet.': 'إعداد SNMP غير متاح في هذا الإصدار بعد.',
+        'Setting up SNMP did not work.': 'لم ينجح إعداد SNMP.',
+        'That did not work. Looking inside the device…': 'لم ينجح ذلك. جارٍ الفحص داخل الجهاز…',
+        'SNMP is switched off on this device. Press Set up SNMP to switch it on.': 'SNMP مطفأ على هذا الجهاز. اضغط إعداد SNMP لتشغيله.',
+        'SNMP is on, but it did not accept that community. Type the right one, or set up a new one for TowerDesk.': 'SNMP يعمل، لكنه لم يقبل هذه الـ community. اكتب الصحيحة، أو أنشئ واحدة جديدة لـ TowerDesk.',
+        'SNMP is on, but it did not accept that community. Check the community and try again.': 'SNMP يعمل، لكنه لم يقبل هذه الـ community. تحقق منها وحاول مجدداً.',
+        'SNMP is on, but it did not accept any of your saved communities. Type the right one, or set up a new one for TowerDesk.': 'SNMP يعمل، لكنه لم يقبل أياً من الـ communities المحفوظة. اكتب الصحيحة، أو أنشئ واحدة جديدة لـ TowerDesk.',
+        'SNMP is on, but it did not accept any of your saved communities. Check the community and try again.': 'SNMP يعمل، لكنه لم يقبل أياً من الـ communities المحفوظة. تحقق منها وحاول مجدداً.',
+        'Now watched with ping only.': 'يُراقب الآن بـ ping فقط.', 'Switching to ping only…': 'جارٍ التبديل إلى ping فقط…',
+        'Trying it on this device…': 'جارٍ تجربته على هذا الجهاز…', 'Trying what you saved. This can take a minute.': 'جارٍ تجربة ما حفظته. قد يستغرق دقيقة.',
+        'Connected.': 'تم الاتصال.', 'Type the community name.': 'اكتب اسم الـ community.'
+    };
+    Object.keys(AR_CARD).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) AR[k] = AR_CARD[k]; });
 
     // "20h 12m" -> "20 س 12 د" (d = ي, h = س, m = د, s = ث). Anything else is returned unchanged.
     var DUR = { d: 'ي', h: 'س', m: 'د', s: 'ث' };
@@ -685,6 +752,13 @@
         [/^(.+) behind it$/, function (m) { return m[1] + ' خلفه'; }],
         [/^offline (.+)$/, function (m) { return 'متوقف منذ ' + dur(m[1]); }]
     ];
+    // Device card: "SNMP is on (3 communities)." (Added at the end; none of the patterns above match it.)
+    PATTERNS.push([/^SNMP is on \((\d+) communit(?:y|ies)\)\.$/, function (m) { return 'SNMP يعمل (' + m[1] + ' community).'; }]);
+
+    // Speed check: progress line and the PPPoE status.
+    PATTERNS.push([/^Checking (\d+) paths, about (\d+) seconds… (\d+) s$/, function (m) { return 'جارٍ فحص ' + m[1] + ' مسارات، حوالي ' + m[2] + ' ثانية… ' + m[3] + ' ث'; }]);
+    PATTERNS.push([/^This computer is on PPPoE \((.+)\)$/, function (m) { return 'هذا الحاسوب على اتصال PPPoE (' + m[1] + ')'; }]);
+    PATTERNS.push([/^What is added for about a minute \(RouterOS (.+)\)$/, function (m) { return 'ما يُضاف لمدة دقيقة تقريباً (RouterOS ' + m[1] + ')'; }]);
 
     var ATTRS = ['placeholder', 'aria-label', 'title'];
     var SKIP = { SCRIPT: 1, STYLE: 1, PRE: 1, TEXTAREA: 1, CODE: 1 };
