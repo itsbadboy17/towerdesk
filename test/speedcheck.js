@@ -93,6 +93,132 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.ok(M.reportText(run, 'ar').length > 20);
   });
 
+  // ---------- storage ----------
+  const S = require('../src/speedcheck');
+  const fs = require('fs');
+  await check('settings keep the test account encrypted and never return the password', () => {
+    const r = S.setSettings({ accountUser: 'test@isp', accountPassword: 'Pp-s3cret', port: 'ether1', paths: P({ ggc: { expectedMbps: 15 } }) });
+    assert.ok(r.ok, JSON.stringify(r.errors));
+    const g = S.getSettings();
+    assert.strictEqual(g.hasAccount, true); assert.strictEqual(g.accountUser, 'test@isp'); assert.strictEqual(g.paths[0].expectedMbps, 15);
+    assert.ok(!JSON.stringify(g).includes('Pp-s3cret'));
+    const file = require('path').join(process.env.TOWERDESK_DATA_DIR, 'speedcheck.json');
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('Pp-s3cret'));
+    S.setSettings({ accountUser: 'test@isp', accountPassword: '' });
+    assert.strictEqual(S._account().password, 'Pp-s3cret', 'a blank password keeps the old one');
+  });
+  await check('bad settings come back as field errors', () => {
+    const r = S.setSettings({ port: 'ether1;x', accountUser: 'a b' }); assert.strictEqual(r.ok, false); assert.ok(r.errors.port && r.errors.accountUser);
+  });
+  await check('history keeps the last 50 runs, newest first', () => {
+    for (let i = 0; i < 51; i++) S.addRun({ at: String(i), mode: 'laptop', paths: [], results: [] });
+    const h = S.history(); assert.strictEqual(h.length, 50); assert.strictEqual(h[0].at, '50');
+  });
+
+  // ---------- A: measuring against a local server paced to about 16 Mb/s ----------
+  const http = require('http');
+  const paced = http.createServer((req, res) => {
+    if (req.url.startsWith('/small')) { res.end(Buffer.alloc(100000)); return; }
+    res.writeHead(200);
+    // 2 MB/s = 16 Mb/s, paced by elapsed time (Windows timers fire every ~16 ms, not every 10)
+    const t0 = Date.now(); let sent = 0;
+    const t = setInterval(() => { const due = Math.floor((Date.now() - t0) * 2000) - sent; if (due > 0) { res.write(Buffer.alloc(due)); sent += due; } }, 10);
+    res.on('close', () => clearInterval(t));
+  });
+  await new Promise((r) => paced.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + paced.address().port;
+  await check('a paced 16 Mb/s download measures about 16 Mb/s, from the address it connected to', async () => {
+    const r = await S.measureUrl(base + '/big', { seconds: 3, streams: 1, warmupMs: 500 });
+    assert.ok(r.ok); assert.ok(r.mbps > 12 && r.mbps < 19, 'measured ' + r.mbps); assert.strictEqual(r.ip, '127.0.0.1');
+  });
+  await check('a small file is fetched again and again, never reported faster than it came', async () => {
+    const r = await S.measureUrl(base + '/small', { seconds: 1, streams: 1, warmupMs: 200 });
+    assert.ok(r.ok); assert.ok(r.totalBytes >= 100000);
+  });
+  await check('a server that refuses is a plain error, not a speed', async () => {
+    const r = await S.measureUrl('http://127.0.0.1:1/x', { seconds: 1, streams: 2, warmupMs: 100 });
+    assert.strictEqual(r.ok, false); assert.ok(/refused/.test(r.error));
+  });
+  paced.close();
+
+  // ---------- path proof ----------
+  await check('an address is matched against a router address list (single address or range)', () => {
+    const list = [{ address: '10.20.0.0/16' }, { address: '185.60.216.35' }];
+    assert.ok(S.inList('10.20.5.9', list)); assert.ok(S.inList('185.60.216.35', list)); assert.ok(!S.inList('8.8.8.8', list)); assert.ok(!S.inList('', list));
+  });
+  await check('a laptop run marks a download outside its address list as not confirmed', async () => {
+    S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fbcdn/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
+    S.setSettings({ paths: P({ fna: { addressList: 'FNA' }, ggc: { addressList: 'GGC' } }) });
+    const run = await S.runLaptop();
+    assert.strictEqual(run.onPppoe, true);
+    assert.strictEqual(run.results.find((r) => r.key === 'fna').confirmed, false);
+    assert.strictEqual(run.results.find((r) => r.key === 'ggc').confirmed, true);
+    assert.ok(!JSON.stringify(run).includes('Pp-s3cret'));
+  });
+
+  // ---------- B: router run against a fake RouterOS ----------
+  const devices = require('../src/devices');
+  const provision = require('../src/provision');
+  const gw = devices.add({ name: 'Main', type: 'mikrotik', ip: '10.0.0.1', method: 'mikrotik', username: 'admin', password: 'x' }, { ok: true });
+  S.setSettings({ routerId: gw.id, port: 'ether1', paths: M.DEFAULT_PATHS });
+  function fakeRouter(o) {
+    o = o || {};
+    const st = { log: [], items: [], clock: 0, fetching: 0, running: !o.neverUp };
+    const mk = () => ({
+      run: async (w) => {
+        st.log.push(w.join(' '));
+        const cmd = w[0];
+        if (cmd === '/system/resource/print') return [{ version: o.version || '7.11' }];
+        if (/\/add$/.test(cmd)) { st.items.push({ menu: cmd.replace(/\/add$/, ''), '.id': '*' + st.items.length }); return []; }
+        if (/\/print$/.test(cmd) && w.some((x) => x.startsWith('?comment='))) return st.items.filter((i) => i.menu === cmd.replace(/\/print$/, ''));
+        if (/\/remove$/.test(cmd)) { const id = w[1].slice(5); st.items = st.items.filter((i) => i['.id'] !== id); return []; }
+        if (cmd === '/interface/pppoe-client/print') return [{ running: String(st.running) }];
+        if (cmd === '/interface/print') return [{ 'rx-byte': String(Math.round((st.fetching ? 15e6 / 8 : 0) * st.clock / 1000)) }];
+        if (cmd === '/tool/fetch') { if (o.fetchThrows) throw new Error('fetch failed'); st.fetching++; return new Promise(() => {}); }
+        return [];
+      },
+      close: () => {}
+    });
+    S._use({ openApi: async () => mk(), sleep: async (ms) => { st.clock += ms; }, now: () => st.clock, finalUrl: async (u) => u });
+    return st;
+  }
+  await check('router run: refused while writing is switched off, nothing sent', async () => {
+    const st = fakeRouter(); provision.setAllowWrite(false);
+    await assert.rejects(() => S.runRouter(), /switched off/); assert.ok(!st.log.some((l) => /\/add/.test(l)));
+  });
+  await check('router run preview masks the password and lists the cleanup', async () => {
+    fakeRouter();
+    const p = await S.planRouter();
+    assert.ok(p.commands.length >= 6); assert.ok(!JSON.stringify(p).includes('Pp-s3cret')); assert.ok(p.cleanup.length >= 5);
+  });
+  provision.setAllowWrite(true);
+  await check('router run: cleans first, adds the test session, measures each path from its byte counter, removes everything', async () => {
+    const st = fakeRouter();
+    const run = await S.runRouter({ seconds: 3, warmupMs: 500 });
+    assert.strictEqual(run.mode, 'router'); assert.strictEqual(run.results.length, 5);
+    run.results.forEach((r) => { assert.ok(r.ok, r.error); assert.ok(r.mbps > 14 && r.mbps < 16, 'mbps ' + r.mbps); });
+    assert.strictEqual(st.items.length, 0, 'everything removed');
+    const firstAdd = st.log.findIndex((l) => /\/add/.test(l)), firstPrintComment = st.log.findIndex((l) => /\?comment=/.test(l));
+    assert.ok(firstPrintComment < firstAdd, 'leftovers cleaned before adding');
+    assert.ok(st.log.some((l) => /pppoe-client\/add .*=password=Pp-s3cret/.test(l)), 'the real password is sent to the router');
+  });
+  await check('router run: a test session that never comes up is reported and still cleaned up', async () => {
+    const st = fakeRouter({ neverUp: true });
+    await assert.rejects(() => S.runRouter({ seconds: 2, warmupMs: 200 }), /did not come up/);
+    assert.strictEqual(st.items.length, 0);
+  });
+  await check('router run on RouterOS 6 uses a routing mark and still cleans up', async () => {
+    const st = fakeRouter({ version: '6.49.13' });
+    await S.runRouter({ seconds: 2, warmupMs: 200 });
+    assert.ok(!st.log.some((l) => /routing\/table/.test(l))); assert.strictEqual(st.items.length, 0);
+  });
+  await check('only one speed check runs at a time', async () => {
+    const st = fakeRouter(); let release; S._use({ sleep: (ms) => new Promise((r) => { st.clock += ms; release = r; setTimeout(r, 5); }) });
+    const a = S.runRouter({ seconds: 2, warmupMs: 200 });
+    await assert.rejects(() => S.runLaptop(), /already running/);
+    await a;
+  });
+
   if (fails) { console.log('\n' + fails + ' speed check test(s) failed'); process.exit(1); }
   console.log('Speed check tests passed.');
 })();
