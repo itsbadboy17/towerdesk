@@ -71,30 +71,29 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.strictEqual(v.rows.find((r) => r.key === 'fna').state, 'failed');
     assert.strictEqual(v.overall, 'unclear');
   });
-  await check('router commands (RouterOS 7): PPPoE client, own table, only test traffic, all tagged, password masked', () => {
-    const s = M.routerScript({ version: 7, port: 'ether1', user: 'test@isp', hosts: ['speed.cloudflare.com', 'proof.ovh.net'] }).map((l) => l.cmd);
-    const i = (re) => s.findIndex((c) => re.test(c));
-    assert.ok(i(/^\/interface\/pppoe-client\/add/) === 0);
-    assert.ok(/add-default-route=no/.test(s[0]) && /password=••••••••/.test(s[0]) && /interface=ether1/.test(s[0]));
-    assert.ok(i(/^\/routing\/table\/add/) > 0 && i(/routing-table=td-speed/) > i(/^\/routing\/table\/add/));
-    assert.ok(i(/address-list\/add .*address=speed\.cloudflare\.com/) > 0 && i(/address=proof\.ovh\.net/) > 0);
-    assert.ok(i(/mangle\/add chain=output dst-address-list=td-speed action=mark-routing new-routing-mark=td-speed/) > 0);
-    assert.ok(i(/nat\/add chain=srcnat out-interface=td-speed action=masquerade/) > 0);
+  await check('router commands (RouterOS 7): PPPoE client and its own table, all tagged, password masked', () => {
+    const s = M.routerScript({ version: 7, port: 'ether1', user: 'test@isp' }).map((l) => l.cmd);
+    assert.ok(s[0].startsWith('/interface/pppoe-client/add') && s[0].includes('add-default-route=no') && s[0].includes('password=••••••••') && s[0].includes('interface=ether1'));
+    assert.ok(s.some((c) => c.startsWith('/routing/table/add')) && s.some((c) => c.includes('routing-table=td-speed')));
     s.forEach((c) => assert.ok(c.includes('comment="TowerDesk speed check"'), c));
   });
+  await check('only traffic FROM the test session address is marked (never customers or TowerDesk itself)', () => {
+    const l = M.markLine('10.99.99.50').cmd;
+    assert.ok(l.includes('chain=output src-address=10.99.99.50 action=mark-routing new-routing-mark=td-speed')); assert.ok(l.includes('TowerDesk speed check'));
+    assert.throws(() => M.markLine('10.0.0.1;x')); assert.ok(M.markLine('').cmd.includes('<test session address>'));
+  });
   await check('router commands (RouterOS 6): routing mark instead of a routing table', () => {
-    const s = M.routerScript({ version: 6, port: 'ether1', user: 'u', hosts: ['a.example'] }).map((l) => l.cmd);
-    assert.ok(!s.some((c) => /routing\/table/.test(c))); assert.ok(s.some((c) => /routing-mark=td-speed/.test(c)));
+    const s = M.routerScript({ version: 6, port: 'ether1', user: 'u' }).map((l) => l.cmd);
+    assert.ok(!s.some((c) => c.includes('routing/table'))); assert.ok(s.some((c) => c.includes('routing-mark=td-speed')));
   });
   await check('the real password goes only into the command sent, never into the preview', () => {
-    const s = M.routerScript({ version: 7, port: 'ether1', user: 'u', password: 'S3cret!x', hosts: ['a.example'] });
+    const s = M.routerScript({ version: 7, port: 'ether1', user: 'u', password: 'S3cret!x' });
     assert.ok(!s.some((l) => l.cmd.includes('S3cret')));
     assert.ok(s[0].send.includes('password=S3cret!x'));
   });
   await check('values that could add a second command are refused', () => {
     assert.throws(() => M.routerScript({ version: 7, port: 'ether1;/system reset', user: 'u', hosts: [] }));
     assert.throws(() => M.routerScript({ version: 7, port: 'ether1', user: 'u"x', hosts: [] }));
-    assert.throws(() => M.routerScript({ version: 7, port: 'ether1', user: 'u', hosts: ['a b'] }));
   });
   await check('cleanup removes everything tagged, in reverse order', () => {
     const c = M.cleanupScript(7);
@@ -123,6 +122,10 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.ok(!fs.readFileSync(file, 'utf8').includes('Pp-s3cret'));
     S.setSettings({ accountUser: 'test@isp', accountPassword: '' });
     assert.strictEqual(S._account().password, 'Pp-s3cret', 'a blank password keeps the old one');
+  });
+  await check('a test file the owner cleared stays cleared (it does not fall back to the default)', () => {
+    S.setSettings({ paths: P({ cloudflare: { url: '' } }) });
+    assert.strictEqual(S.getSettings().paths.find((p) => p.key === 'cloudflare').url, '');
   });
   await check('bad settings come back as field errors', () => {
     const r = S.setSettings({ port: 'ether1;x', accountUser: 'a b' }); assert.strictEqual(r.ok, false); assert.ok(r.errors.port && r.errors.accountUser);
@@ -190,6 +193,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
         if (/\/print$/.test(cmd) && w.some((x) => x.startsWith('?comment='))) return st.items.filter((i) => i.menu === cmd.replace(/\/print$/, ''));
         if (/\/remove$/.test(cmd)) { const id = w[1].slice(5); st.items = st.items.filter((i) => i['.id'] !== id); return []; }
         if (cmd === '/interface/pppoe-client/print') return [{ running: String(st.running) }];
+        if (cmd === '/ip/address/print') return [{ address: '10.99.99.50/32' }];
         if (cmd === '/interface/print') return [{ 'rx-byte': String(Math.round((st.fetching ? 15e6 / 8 : 0) * st.clock / 1000)) }];
         if (cmd === '/tool/fetch') { if (o.fetchThrows) throw new Error('fetch failed'); st.fetching++; return new Promise(() => {}); }
         return [];
@@ -206,7 +210,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
   await check('router run preview masks the password and lists the cleanup', async () => {
     fakeRouter();
     const p = await S.planRouter();
-    assert.ok(p.commands.length >= 6); assert.ok(!JSON.stringify(p).includes('Pp-s3cret')); assert.ok(p.cleanup.length >= 5);
+    assert.ok(p.commands.length >= 4); assert.ok(!JSON.stringify(p).includes('Pp-s3cret')); assert.ok(p.cleanup.length >= 5);
   });
   provision.setAllowWrite(true);
   await check('router run: cleans first, adds the test session, measures each path from its byte counter, removes everything', async () => {
@@ -218,6 +222,9 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     const firstAdd = st.log.findIndex((l) => /\/add/.test(l)), firstPrintComment = st.log.findIndex((l) => /\?comment=/.test(l));
     assert.ok(firstPrintComment < firstAdd, 'leftovers cleaned before adding');
     assert.ok(st.log.some((l) => /pppoe-client\/add .*=password=Pp-s3cret/.test(l)), 'the real password is sent to the router');
+    assert.ok(st.log.some((l) => l.startsWith('/ip/firewall/mangle/add') && l.includes('=src-address=10.99.99.50')), 'marks only the test session address');
+    const fetches = st.log.filter((l) => l.startsWith('/tool/fetch'));
+    assert.ok(fetches.length > 0 && fetches.every((l) => l.includes('=src-address=10.99.99.50')), 'downloads leave from the test session address');
   });
   await check('router run: a test session that never comes up is reported and still cleaned up', async () => {
     const st = fakeRouter({ neverUp: true });

@@ -26,7 +26,7 @@ function save(v) { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const 
 // Saved paths over the defaults: a default the owner never changed keeps following the shipped value.
 function pathsOf(v) {
   const saved = {}; (v.paths || []).forEach((p) => { saved[p.key] = p; });
-  return model.DEFAULT_PATHS.map((d) => Object.assign({}, d, saved[d.key] ? { url: saved[d.key].url || d.url, expectedMbps: saved[d.key].expectedMbps == null ? null : saved[d.key].expectedMbps, addressList: saved[d.key].addressList || '' } : {}));
+  return model.DEFAULT_PATHS.map((d) => Object.assign({}, d, saved[d.key] ? { url: saved[d.key].url !== undefined ? saved[d.key].url : d.url, expectedMbps: saved[d.key].expectedMbps == null ? null : saved[d.key].expectedMbps, addressList: saved[d.key].addressList || '' } : {}));
 }
 function getSettings() {
   const v = load();
@@ -227,8 +227,7 @@ async function planRouter() {
   if (!s.port) throw new Error('Choose the port that faces your provider.');
   let version = 7, session = null;
   try { session = await openRouter(); version = await versionOf(session); } catch (e) { throw new Error('Could not read the main router (' + String((e && e.message) || 'error').slice(0, 60) + ').'); } finally { if (session) session.close(); }
-  const urls = await Promise.all(s.paths.map((p) => (p.url ? drivers.finalUrl(p.url) : '')));
-  const lines = model.routerScript({ version, port: s.port, user: acc.user, hosts: Array.from(new Set(urls.map(model.hostOf).filter(Boolean))) });
+  const lines = model.routerScript({ version, port: s.port, user: acc.user }).concat([model.markLine('')]);
   return { ok: true, router: { id: d.id, name: d.name, ip: d.ip }, version, writeOn: provision.settings().allowWrite, commands: lines.map((l) => ({ cmd: l.cmd, why: l.why })), cleanup: model.cleanupScript(version) };
 }
 
@@ -246,7 +245,7 @@ const runRouter = guard(async (opts) => {
   try {
     version = await versionOf(session);
     await cleanup(session, version); // leftovers from a run that was cut short
-    const lines = model.routerScript({ version, port: s.port, user: acc.user, password: acc.password, hosts: Array.from(new Set(urls.map(model.hostOf).filter(Boolean))) });
+    const lines = model.routerScript({ version, port: s.port, user: acc.user, password: acc.password });
     for (const l of lines) await session.run(apiWords(l.send));
     // wait for the test session to come up
     let up = false;
@@ -256,6 +255,10 @@ const runRouter = guard(async (opts) => {
       if (!up) await drivers.sleep(1000);
     }
     if (!up) throw new Error('The PPPoE test session did not come up. Check the test account and the port that faces the provider.');
+    // The test downloads leave from the test session's own address; only that traffic is sent through it.
+    const addr = await session.run(['/ip/address/print', '?interface=' + model.IFACE]).catch(() => []);
+    const src = String((addr[0] || {}).address || '').split('/')[0];
+    await session.run(apiWords(model.markLine(src).send));
     for (let i = 0; i < s.paths.length; i++) {
       const p = s.paths[i];
       if (!p.url) continue; // no test file set for this path yet
@@ -265,7 +268,14 @@ const runRouter = guard(async (opts) => {
         for (let k = 0; k < streams; k++) {
           const f = await openRouter(seconds * 1000 + 15000);
           fetchers.push(f);
-          f.run(['/tool/fetch', '=url=' + url, '=keep-result=no', '=check-certificate=no']).catch(() => {});
+          // A file that ends before the time is up is fetched again; one that fails three times in a row stops.
+          (async () => {
+            let failures = 0;
+            while (!f.stopped && failures < 3) {
+              try { await f.run(['/tool/fetch', '=url=' + url, '=keep-result=no', '=check-certificate=no', '=src-address=' + src]); failures = 0; }
+              catch (e) { failures++; if (!f.stopped) await drivers.sleep(300); }
+            }
+          })();
         }
         await drivers.sleep(warmupMs);
         const b1 = await rxBytes(session), t1 = drivers.now();
@@ -275,7 +285,7 @@ const runRouter = guard(async (opts) => {
         results.push(bytes > 0 ? { key: p.key, ok: true, bytes, ms: t2 - t1, mbps: model.mbps(bytes, t2 - t1), host: model.hostOf(url) } : { key: p.key, ok: false, error: 'Nothing came through the test session', host: model.hostOf(url) });
       } catch (e) {
         results.push({ key: p.key, ok: false, error: String((e && e.message) || 'failed').slice(0, 100) });
-      } finally { fetchers.forEach((f) => { try { f.close(); } catch (e) { /* closed */ } }); }
+      } finally { fetchers.forEach((f) => { f.stopped = true; try { f.close(); } catch (e) { /* closed */ } }); }
     }
   } finally {
     await cleanup(session, version).catch(() => {});

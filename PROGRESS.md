@@ -218,6 +218,12 @@ Not done: the phone app (left out on purpose); airOS radios cannot report neighb
 - Tested: test/provision.js (flow), test/macreach.js (candidates, facingPort, look), test/neighbors.js (ownerIndex); by hand on the GNS3 lab: Slave listed a brand-new CHR by itself and the preview reached "Run it" (not run).
 - GNS3 lab: the GNS3 VM has no KVM on this PC, so both MikroTik templates now carry `-machine accel=tcg` (a new MikroTik node starts). See lab/README.md.
 
+## Speed check router mode: GNS3 lab test (features branch)
+- Lab: Gateway (CHR 6.49) acted as the provider (PPPoE server, test account with a rate limit); Master (bridge1) was the main router.
+- Found and fixed: (1) a test file the owner cleared fell back to the default; (2) router-originated downloads left with the router's normal address, so answers never came back through the test session. Now the downloads use the test session's own address (`/tool/fetch src-address=`) and only packets FROM that address are marked into the test session: no address list, no NAT, and TowerDesk's own API connection is never caught. (3) A download that ends before 8 s is started again (stops after 3 failures in a row).
+- Verified on the lab: session comes up, traffic flows through it, the byte-counter measurement follows the limit (0.51 Mb/s measured on a 512k account), and nothing is left on Master after any run (checked 4 times, including failed runs).
+- Not verified: RouterOS `/tool/fetch` itself pulling a large file through the session. The lab could not serve one: the CHRs run in software emulation (about 0.8 Mb/s max), bulk transfers from this PC into the lab stall (Windows firewall / bridge), WebFig answers fetch with 406. Needs one run on a real line with a real test account.
+
 ## Critique + audit fixes, shared menu, Speed check (features branch)
 - Impeccable critique of the status board (21/36) and technical audit (12/20) run by hand (plugin not loaded in that session); owner chose "everything, Arabic first, fixes before the speed check".
 - Overview: no English left in Arabic, numbers isolated LTR, customer impact per broken device (impact-model), two-line phone layout, strip agrees with board, empty columns dropped, "undefined" in Recent changes fixed, Status report dialog focus/Escape, board styles in public/overview.css so Design B works.

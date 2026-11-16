@@ -105,15 +105,16 @@
 
     function q(v) { return '"' + v + '"'; }
     // The commands a router run adds, in order. Each line: { cmd (shown, password masked), send (sent as is), why }.
-    // RouterOS 7 uses its own routing table; RouterOS 6 a routing mark. Only traffic to the test hosts goes through the
-    // test session (mangle in the output chain), never customer traffic.
+    // RouterOS 7 uses its own routing table; RouterOS 6 a routing mark. The test downloads use the test session's own
+    // address as their source (fetch src-address), and only packets FROM that address are sent through the test
+    // session: customer traffic and TowerDesk's own connection to the router are never touched. The address is only
+    // known once the session is up, so the marking rule comes from markLine() afterwards.
     function routerScript(o) {
         o = o || {};
         var v = Number(o.version) === 6 ? 6 : 7;
         if (!IFACE_RE.test(String(o.port || ''))) throw new Error('Choose the port that faces the provider.');
         if (!USER_RE.test(String(o.user || ''))) throw new Error('The test account name has characters TowerDesk does not accept.');
         if (o.password !== undefined && o.password !== '' && !PASS_RE.test(String(o.password))) throw new Error('The test account password has characters TowerDesk does not accept here.');
-        (o.hosts || []).forEach(function (h) { if (!HOST_RE.test(String(h))) throw new Error('A test address is not a plain host name: ' + String(h).slice(0, 40)); });
         var c = ' comment=' + q(COMMENT);
         var lines = [];
         var pp = '/interface/pppoe-client/add name=' + IFACE + ' interface=' + o.port + ' user=' + o.user + ' add-default-route=no use-peer-dns=no disabled=no' + c;
@@ -124,11 +125,14 @@
         } else {
             lines.push({ cmd: '/ip/route/add dst-address=0.0.0.0/0 gateway=' + IFACE + ' routing-mark=' + IFACE + c, why: 'Marked traffic goes out through the test session.' });
         }
-        (o.hosts || []).forEach(function (h) { lines.push({ cmd: '/ip/firewall/address-list/add list=' + IFACE + ' address=' + h + c, why: 'The test file server ' + h + '.' }); });
-        lines.push({ cmd: '/ip/firewall/mangle/add chain=output dst-address-list=' + IFACE + ' action=mark-routing new-routing-mark=' + IFACE + ' passthrough=no' + c, why: 'Only the router\'s own downloads to the test servers use the test session.' });
-        lines.push({ cmd: '/ip/firewall/nat/add chain=srcnat out-interface=' + IFACE + ' action=masquerade' + c, why: 'Answers come back to the test session\'s own address.' });
         lines.forEach(function (l) { if (!l.send) l.send = l.cmd; });
         return lines;
+    }
+    // The marking rule, once the test session's own address is known ('' in a preview shows a placeholder).
+    function markLine(src) {
+        if (src && !/^(\d{1,3}\.){3}\d{1,3}$/.test(src)) throw new Error('The test session has no usable address.');
+        var cmd = '/ip/firewall/mangle/add chain=output src-address=' + (src || '<test session address>') + ' action=mark-routing new-routing-mark=' + IFACE + ' passthrough=no comment=' + q(COMMENT);
+        return { cmd: cmd, send: cmd, why: 'Only the test downloads (sent from the test session\'s address) go through the test session.' };
     }
     // Removes everything a router run added, newest first, whatever happened.
     function cleanupScript(version) {
@@ -141,5 +145,5 @@
 
     function hostOf(url) { var m = /^https?:\/\/([^\/:?#]+)/i.exec(String(url || '')); return m ? m[1].toLowerCase() : ''; }
 
-    return { COMMENT: COMMENT, IFACE: IFACE, DEFAULT_PATHS: DEFAULT_PATHS, mbps: mbps, roundMbps: roundMbps, validatePaths: validatePaths, verdict: verdict, reportText: reportText, routerScript: routerScript, cleanupScript: cleanupScript, hostOf: hostOf };
+    return { COMMENT: COMMENT, IFACE: IFACE, DEFAULT_PATHS: DEFAULT_PATHS, mbps: mbps, roundMbps: roundMbps, validatePaths: validatePaths, verdict: verdict, reportText: reportText, routerScript: routerScript, markLine: markLine, cleanupScript: cleanupScript, hostOf: hostOf };
 }));
