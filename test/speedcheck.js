@@ -111,6 +111,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
 
   // ---------- storage ----------
   const S = require('../src/speedcheck');
+  S._use({ outages: async () => null }); // the status feeds are never read in tests (one check below fakes the feed reader)
   const fs = require('fs');
   await check('settings keep the test account encrypted and never return the password', () => {
     const r = S.setSettings({ accountUser: 'test@isp', accountPassword: 'Pp-s3cret', port: 'ether1', paths: P({ ggc: { expectedMbps: 15 } }) });
@@ -130,9 +131,9 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
   await check('bad settings come back as field errors', () => {
     const r = S.setSettings({ port: 'ether1;x', accountUser: 'a b' }); assert.strictEqual(r.ok, false); assert.ok(r.errors.port && r.errors.accountUser);
   });
-  await check('history keeps the last 50 runs, newest first', () => {
-    for (let i = 0; i < 51; i++) S.addRun({ at: String(i), mode: 'laptop', paths: [], results: [] });
-    const h = S.history(); assert.strictEqual(h.length, 50); assert.strictEqual(h[0].at, '50');
+  await check('history keeps the last 1000 runs (six weeks of hourly checks), newest first', () => {
+    for (let i = 0; i < 1001; i++) S.addRun({ at: new Date(Date.UTC(2026, 0, 1) + i * 3600000).toISOString(), mode: 'laptop', paths: [], results: [] });
+    const h = S.history(); assert.strictEqual(h.length, 1000); assert.strictEqual(h[0].at, new Date(Date.UTC(2026, 0, 1) + 1000 * 3600000).toISOString());
   });
 
   // ---------- A: measuring against a local server paced to about 16 Mb/s ----------
@@ -165,6 +166,37 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
   await check('an address is matched against a router address list (single address or range)', () => {
     const list = [{ address: '10.20.0.0/16' }, { address: '185.60.216.35' }];
     assert.ok(S.inList('10.20.5.9', list)); assert.ok(S.inList('185.60.216.35', list)); assert.ok(!S.inList('8.8.8.8', list)); assert.ok(!S.inList('', list));
+  });
+  await check('outage check: only Iraq data centres and delivery parts count, and Downdetector links are given', async () => {
+    const real = require('../src/speedcheck');
+    real._use({ getJson: async (url) => {
+      if (/cloudflare/.test(url)) return { status: { indicator: 'minor', description: 'Partially Degraded Service' }, incidents: [], components: [{ name: 'Erbil, Iraq - (EBL)', status: 'under_maintenance' }, { name: 'Baghdad, Iraq - (BGW)', status: 'operational' }, { name: 'Arica, Chile - (ARI)', status: 'partial_outage' }] };
+      if (/akamai/.test(url)) return { status: { indicator: 'minor' }, incidents: [], components: [{ name: 'Content Delivery', status: 'operational' }, { name: 'Chat', status: 'major_outage' }] };
+      if (/google/.test(url)) return [{ end: '2026-01-01', external_desc: 'old' }];
+      throw new Error('unexpected ' + url);
+    } });
+    const o = await real.outages();
+    assert.strictEqual(o.cloudflare.state, 'issue'); assert.ok(/Erbil, Iraq under maintenance/.test(o.cloudflare.text)); assert.ok(!/Chile/.test(o.cloudflare.text));
+    assert.strictEqual(o.akamai.state, 'ok', 'Akamai chat being down is not a delivery problem');
+    assert.strictEqual(o.ggc.state, 'ok');
+    assert.strictEqual(o.fna.state, 'none'); assert.ok(o.fna.downdetector.includes('downdetector.com/status/facebook'));
+    real._use({ getJson: async () => { throw new Error('offline'); } });
+    assert.strictEqual((await real.outages()).akamai.state, 'unknown', 'offline is unknown, never a problem');
+  });
+  await check('backup test files: saved (up to 4), and tried in order when the main one fails', async () => {
+    const bad = S.setSettings({ paths: P({ ggc: { backups: ['ftp://nope'] } }) });
+    assert.strictEqual(bad.ok, false);
+    const ok = S.setSettings({ paths: P({ ggc: { url: 'http://main.test/f', backups: ['http://b1.test/f', '', 'http://b2.test/f', 'http://main.test/f', 'http://b3.test/f', 'http://b4.test/f', 'http://b5.test/f'] } }) });
+    assert.ok(ok.ok);
+    const g = S.getSettings().paths.find((p) => p.key === 'ggc');
+    assert.deepStrictEqual(g.backups, ['http://b1.test/f', 'http://b2.test/f', 'http://b3.test/f', 'http://b4.test/f'], 'empty and duplicate dropped, at most 4 kept');
+    const asked = [];
+    S._use({ pppoeActive: async () => ({ active: true, name: 'T' }), proveIps: async () => ({}), measure: async (u) => { asked.push(u); return /main|b1/.test(u) ? { ok: false, error: 'refused' } : { ok: true, mbps: 30, bytes: 1, ms: 1, ip: '10.20.0.1', host: 'x' }; } });
+    const run = await S.runLaptop();
+    const r = run.results.find((x) => x.key === 'ggc');
+    assert.strictEqual(r.ok, true); assert.strictEqual(r.file, 2, 'the second backup answered'); assert.strictEqual(r.files, 5);
+    assert.deepStrictEqual(asked.filter((u) => /\.test\//.test(u)), ['http://main.test/f', 'http://b1.test/f', 'http://b2.test/f'], 'stops at the first that works');
+    S.setSettings({ paths: P() });
   });
   await check('a laptop run marks a download outside its address list as not confirmed', async () => {
     S._use({ pppoeActive: async () => ({ active: true, name: 'Test PPPoE' }), measure: async (u) => ({ ok: true, mbps: 15, bytes: 1, ms: 1, ip: /fna|whatsapp/.test(u) ? '8.8.8.8' : '10.20.0.1', host: 'x' }), proveIps: async (checks) => { const o = {}; checks.forEach((c) => { if (c.addressList) o[c.ip] = c.ip.startsWith('10.20.'); }); return o; } });
@@ -277,6 +309,35 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     await a;
   });
 
+  await check('every hour: once per hour on the hour, kept awake, and a failed hour is kept with its reason', async () => {
+    const keep = require('../src/keepawake');
+    let spawned = 0, ended = 0;
+    keep._use(() => { spawned++; const ee = new (require('events'))(); ee.stdin = { end() { ended++; } }; ee.kill = () => {}; return ee; });
+    let clock = new Date(2026, 10, 17, 13, 40).getTime(), fail = false, measured = 0;
+    S._use({ now: () => clock, pppoeActive: async () => ({ active: true, name: 'T' }), proveIps: async () => ({}), measure: async () => { measured++; if (fail) return { ok: false, error: 'down' }; return { ok: true, mbps: 20, bytes: 1, ms: 1, ip: '10.20.0.1', host: 'x' }; } });
+    S.setSettings({ paths: P() });
+    const before = S.history().length;
+    const r = S.setSchedule({ on: true, mode: 'laptop' });
+    assert.ok(r.ok); assert.strictEqual(spawned, 1, 'the PC is kept awake');
+    assert.strictEqual(new Date(r.schedule.next).getHours(), 14);
+    assert.strictEqual(await S.tick(), null, 'nothing in the hour it was switched on');
+    clock = new Date(2026, 10, 17, 14, 0, 10).getTime();
+    const e1 = await S.tick(); assert.ok(e1 && e1.ok);
+    assert.strictEqual(await S.tick(), null, 'only once in the 14:00 hour');
+    assert.strictEqual(S.history()[0].scheduled, true);
+    clock = new Date(2026, 10, 17, 15, 3).getTime(); fail = true; S._use({ measure: async () => { throw new Error('PPPoE gone'); } });
+    const e2 = await S.tick(); assert.ok(e2 && !e2.ok && /PPPoE gone/.test(e2.error));
+    assert.strictEqual(S.history()[0].failed, true); assert.strictEqual(S.history()[1].scheduled, true); void before;
+    const d = S.day('2026-11-17'); assert.ok(d.runs.length >= 2); assert.ok(d.runs[0].at <= d.runs[d.runs.length - 1].at, 'oldest first');
+    S.setSchedule({ on: false }); assert.strictEqual(ended, 1, 'sleep allowed again'); assert.strictEqual(S.schedule().on, false);
+    clock = new Date(2026, 10, 17, 16, 0).getTime(); assert.strictEqual(await S.tick(), null, 'stopped means stopped');
+    S._use({ now: () => Date.now() });
+  });
+  await check('every hour from the main router needs the write switch', () => {
+    const was = provision.settings().allowWrite; provision.setAllowWrite(false);
+    assert.ok(/switched off/.test(S.setSchedule({ on: true, mode: 'router' }).error));
+    provision.setAllowWrite(was);
+  });
   await check('safe-mode prompt as RouterOS 6.49 really prints it, and a command only ends on a new line', () => {
     const { SAFE_PROMPT, DONE } = require('../src/transports/mikrotik-safe');
     assert.ok(SAFE_PROMPT.test('[admin@Master] <SAFE> '));

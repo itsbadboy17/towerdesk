@@ -18,7 +18,7 @@
         </div>
     </header>
 
-    <main class="main">
+    <main class="main sc-page">
         <header class="content-header"><h1>Speed check</h1><div class="controls"><button type="button" class="btn-secondary" id="sc-open-settings">Settings</button></div></header>
         <p class="muted pv-lead">Is your provider giving full speed on each path? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares, and compares.</p>
 
@@ -31,7 +31,13 @@
             <div class="sc-go"><button type="button" class="btn-primary sc-start" id="sc-start">Start speed check</button><span class="muted" id="sc-msg" role="status" aria-live="polite"></span></div>
             <div id="sc-tiles" class="sc-tiles" aria-live="polite"></div>
             <div id="sc-result"></div>
+            <div id="sc-hourly" class="sc-hourly" aria-live="polite"></div>
         </div></section>
+
+        <section class="card" aria-labelledby="sc-day-title"><div class="card-header"><h2 id="sc-day-title">Hour by hour</h2>
+            <span class="card-actions sc-daynav"><button type="button" class="btn-secondary btn-sm" id="sc-day-prev" aria-label="Earlier day">‹</button><span id="sc-day-label" aria-live="polite"></span><button type="button" class="btn-secondary btn-sm" id="sc-day-next" aria-label="Later day">›</button></span></div>
+            <div class="table-wrap"><table class="sc-history sc-day"><thead id="sc-day-head"></thead><tbody id="sc-day-body"><tr><td class="muted">Loading…</td></tr></tbody></table></div>
+        </section>
 
         <section class="card" aria-labelledby="sc-hist-title"><div class="card-header"><h2 id="sc-hist-title">Earlier checks</h2><span class="card-actions">The last 50 · click one to see it again</span></div>
             <div class="table-wrap"><table class="sc-history"><thead id="sc-history-head"></thead><tbody id="sc-history"><tr><td class="muted">Loading…</td></tr></tbody></table></div>
@@ -54,6 +60,17 @@
                     <div class="form-group"><label for="sc-pass">Its password</label><input id="sc-pass" type="password" autocomplete="new-password"><span class="muted pv-hint">Saved encrypted. Leave empty to keep the saved one.</span></div>
                 </div>
                 <div class="form-actions"><button type="button" class="btn-primary" id="sc-save">Save</button><button type="button" class="btn-secondary" data-sc-close>Cancel</button><span class="muted" id="sc-save-msg" role="status"></span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay sc-settings" id="sc-hourly-dlg" hidden>
+        <div class="modal sc-hourly-box" role="dialog" aria-modal="true" aria-labelledby="sc-hourly-title">
+            <div class="modal-header"><strong id="sc-hourly-title">Check every hour</strong><button type="button" class="close-btn" data-sc-hclose aria-label="Close">×</button></div>
+            <div class="modal-body">
+                <p>Before you leave the PC:</p>
+                <div id="sc-hourly-body"></div>
+                <div class="form-actions"><button type="button" class="btn-primary" id="sc-hourly-go">Start checking every hour</button><button type="button" class="btn-secondary" data-sc-hclose>Cancel</button><span class="muted" id="sc-hourly-msg" role="status"></span></div>
             </div>
         </div>
     </div>

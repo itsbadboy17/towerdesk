@@ -585,8 +585,12 @@ const speedcheck = require('./src/speedcheck');
 app.get('/speedcheck', (req, res) => res.sendFile(path.join(__dirname, 'public', 'speedcheck.html')));
 app.get('/api/speedcheck', async (req, res) => {
   const pp = await speedcheck.pppoeActive().catch(() => ({ active: false, name: '' }));
-  res.json(Object.assign({ history: speedcheck.history(), pppoe: pp, writeOn: provision.settings().allowWrite }, speedcheck.getSettings()));
+  res.json(Object.assign({ history: speedcheck.history().slice(0, 50), pppoe: pp, writeOn: provision.settings().allowWrite, schedule: speedcheck.schedule() }, speedcheck.getSettings()));
 });
+// Every hour (1:00, 2:00 …) while the owner is away; one day of results at a time.
+app.get('/api/speedcheck/day', (req, res) => res.json(speedcheck.day(req.query.date)));
+app.post('/api/speedcheck/schedule', (req, res) => { const r = speedcheck.setSchedule(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
+speedcheck.startScheduler();
 app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
 app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
 app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });

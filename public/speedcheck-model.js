@@ -25,6 +25,9 @@
     ];
 
     var CACHE = { ggc: 1, fna: 1, akamai: 1 };
+    var MAX_BACKUPS = 4;
+    // The files to try for a path, main first.
+    function filesOf(p) { return [p && p.url].concat((p && p.backups) || []).filter(function (u) { return !!u; }); }
     var URL_RE = /^https?:\/\/[^\s"'<>\\`]+$/i;
     var LIST_RE = /^[A-Za-z0-9._-]{1,40}$/;
     var IFACE_RE = /^[A-Za-z0-9._\/-]{1,32}$/;
@@ -44,6 +47,14 @@
             var url = String(p.url || '').trim();
             if (url && !URL_RE.test(url)) errors[c.key] = 'Use a web address that starts with http:// or https://.';
             c.url = url;
+            // Up to 4 backup test files (another address or IP for the same path), tried in order when one fails.
+            c.backups = [];
+            (Array.isArray(p.backups) ? p.backups : []).forEach(function (b) {
+                b = String(b || '').trim();
+                if (!b) return;
+                if (!URL_RE.test(b)) errors[c.key] = 'Each backup is a web address that starts with http:// or https://.';
+                else if (b !== url && c.backups.indexOf(b) === -1 && c.backups.length < MAX_BACKUPS) c.backups.push(b);
+            });
             var e = p.expectedMbps === undefined || p.expectedMbps === null || p.expectedMbps === '' ? null : Number(p.expectedMbps);
             if (e !== null && !(e > 0 && e <= 10000)) errors[c.key] = 'The expected speed is a number of Mb/s, or empty.';
             c.expectedMbps = e;
@@ -152,5 +163,5 @@
 
     function hostOf(url) { var m = /^https?:\/\/([^\/:?#]+)/i.exec(String(url || '')); return m ? m[1].toLowerCase() : ''; }
 
-    return { COMMENT: COMMENT, IFACE: IFACE, DEFAULT_PATHS: DEFAULT_PATHS, mbps: mbps, roundMbps: roundMbps, validatePaths: validatePaths, verdict: verdict, reportText: reportText, routerScript: routerScript, markLine: markLine, cleanupScript: cleanupScript, hostOf: hostOf };
+    return { MAX_BACKUPS: MAX_BACKUPS, filesOf: filesOf, COMMENT: COMMENT, IFACE: IFACE, DEFAULT_PATHS: DEFAULT_PATHS, mbps: mbps, roundMbps: roundMbps, validatePaths: validatePaths, verdict: verdict, reportText: reportText, routerScript: routerScript, markLine: markLine, cleanupScript: cleanupScript, hostOf: hostOf };
 }));
