@@ -575,7 +575,7 @@
         'Only used by "From the main router". The test runs in RouterOS safe mode over SSH: if the router loses contact with TowerDesk, it undoes the test by itself.': 'يُستخدم فقط في "من الراوتر الرئيسي". يجري الفحص في الوضع الآمن لـ RouterOS عبر SSH: إذا فقد الراوتر الاتصال بـ TowerDesk يتراجع عن الفحص بنفسه.',
         'The MikroTik connected to your provider. Also used for the address lists.': 'الميكروتك المتصل بالمزوّد. يُستخدم أيضاً لقوائم العناوين.',
         'of': 'من أصل', 'expected': 'متوقعة', 'Waiting': 'بالانتظار', 'Testing…': 'جارٍ الفحص…',
-        'Not from its path': 'ليس من مساره', 'All measured': 'تم قياس الكل', 'Some failed': 'تعذّر بعضها', 'Nothing measured': 'لم يُقَس شيء',
+        'Not from its path': 'ليس من مساره', 'Set up a Cisco switch': 'إعداد سويتش Cisco', 'Is it down?': 'هل الخدمة متوقفة؟', 'All measured': 'تم قياس الكل', 'Some failed': 'تعذّر بعضها', 'Nothing measured': 'لم يُقَس شيء',
         'The path was measured.': 'تم قياس المسار.',
         'Each path has a test file and up to 4 backups (another address or IP). A check tries them in order until one downloads.': 'لكل مسار ملف اختبار وحتى 4 ملفات احتياطية (عنوان أو IP آخر). يجربها الفحص بالترتيب حتى ينجح أحدها.',
         'Every hour': 'كل ساعة', 'Check every hour…': 'افحص كل ساعة…', 'Check every hour': 'افحص كل ساعة', 'Start checking every hour': 'ابدأ الفحص كل ساعة', 'Stop': 'إيقاف',

@@ -593,6 +593,10 @@ app.post('/api/speedcheck/schedule', (req, res) => { const r = speedcheck.setSch
 speedcheck.startScheduler();
 // Is it down? Reachability of the services customers use (YouTube, Play, Meta, TikTok…), on request only.
 require('./src/routes-servicecheck')(app);
+// Power supplies and temperature: the limits for the warnings (admin).
+require('./src/routes-health')(app);
+// Set up a Cisco switch over the network or a console cable (COM port). Writing needs the admin write switch.
+require('./src/routes-ciscosetup')(app);
 app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
 app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
 app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });

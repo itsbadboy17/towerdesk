@@ -132,7 +132,7 @@
     var NAV_ICON = {
         '/': 'overview', '/monitoring': 'monitoring', '/topology': 'topology', '/map': 'map', '/alerts': 'alerts',
         '/remote': 'remote', '/add-device': 'add', '/sas': 'users', '/plans': 'plans',
-        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/speedcheck': 'speed', '/servicecheck': 'pulse'
+        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/cisco-setup': 'remote', '/speedcheck': 'speed', '/servicecheck': 'pulse'
     };
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.icon = function (name) { return ICONS[name] ? svgIcon(ICONS[name]) : ''; };
@@ -165,7 +165,7 @@
     // built here from one list, so a new page is added in one place. Old pages that are no longer in the menu
     // (map, remote, plans, vouchers, billing, invoices, tickets) stay reachable by their address.
     var NAV = [
-        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/servicecheck', 'Is it down?'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device']] },
+        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/servicecheck', 'Is it down?'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device'], ['/cisco-setup', 'Set up a Cisco switch']] },
         { title: 'Customers', links: [['/sas', 'SAS'], ['/finance', 'Finance']] }
     ];
     function renderFrame() {

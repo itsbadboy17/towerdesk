@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Set up a Cisco switch - TowerDesk ISP Dashboard</title>
+    <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/cisco-setup.css">
+    <script src="/app.js"></script>
+</head>
+<body>
+    <aside class="sidebar"></aside>
+
+    <header class="topbar">
+        <div class="right">
+            <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
+            <div class="avatar">TD</div>
+        </div>
+    </header>
+
+    <main class="main cs-page">
+        <header class="content-header"><h1>Set up a Cisco switch</h1></header>
+        <p class="muted pv-lead">Read a Cisco switch's settings and set its address and DHCP protection. TowerDesk shows every command before anything is typed on the switch.</p>
+
+        <!-- The step chips, the help line and the Back / Next buttons are added here by /stepper.js -->
+        <div class="card"><div class="card-body cs-body" id="cs">
+            <section data-step="how">
+                <div class="pv-cards" id="cs-via" role="radiogroup" aria-label="How is the switch connected?">
+                    <label class="pv-card"><input type="radio" name="cs-via" value="net"><strong>Over the network</strong><span class="muted">It already has an IP address that this computer can reach.</span></label>
+                    <label class="pv-card"><input type="radio" name="cs-via" value="serial"><strong>By console cable</strong><span class="muted">It has no IP address yet, or you do not know it. Plug the console cable into this computer.</span></label>
+                </div>
+
+                <div class="cs-sub" id="cs-net" hidden>
+                    <div class="pv-grid">
+                        <div class="form-group"><label for="cs-host">Switch address</label><input id="cs-host" type="text" inputmode="decimal" placeholder="192.168.1.10" autocomplete="off"><span class="live-error" id="cs-host-e" role="alert"></span></div>
+                        <div class="form-group"><label for="cs-proto">Way in</label><select id="cs-proto"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select><span class="muted pv-hint">Most switches have SSH. Older ones only have Telnet.</span></div>
+                        <div class="form-group"><label for="cs-port">Port <span class="muted">(optional)</span></label><input id="cs-port" type="text" inputmode="numeric" placeholder="22" autocomplete="off"><span class="muted pv-hint">Empty means the usual port.</span><span class="live-error" id="cs-port-e" role="alert"></span></div>
+                    </div>
+                </div>
+
+                <div class="cs-sub" id="cs-cable" hidden>
+                    <div class="pv-grid">
+                        <div class="form-group"><label for="cs-com">COM port</label><select id="cs-com"></select><span class="muted pv-hint" id="cs-com-hint" role="status"></span><span class="live-error" id="cs-com-e" role="alert"></span></div>
+                        <div class="form-group"><label for="cs-baud">Speed</label><select id="cs-baud"></select><span class="muted pv-hint">Cisco switches use 9600 unless someone changed it.</span></div>
+                    </div>
+                    <div class="form-actions"><button type="button" class="btn-secondary btn-sm" id="cs-refresh">Refresh the list</button></div>
+                    <details class="cs-help">
+                        <summary>The cable is not in the list</summary>
+                        <ul class="muted">
+                            <li>Plug the USB console cable into this computer and wait a few seconds. Then press <strong>Refresh the list</strong>.</li>
+                            <li>The other end goes into the switch's <strong>CONSOLE</strong> port (not a numbered port).</li>
+                            <li>Some cables need a driver from the cable maker. After it is installed, Windows shows the cable as a COM port.</li>
+                        </ul>
+                    </details>
+                </div>
+            </section>
+
+            <section data-step="connect" class="wz-off">
+                <div class="cs-state" id="cs-state" aria-live="polite"></div>
+                <ol class="cs-trail" id="cs-trail" aria-label="What the switch did"></ol>
+
+                <form class="cs-login" id="cs-login" hidden autocomplete="off">
+                    <p class="cs-refused live-error" id="cs-refused" hidden>The switch did not accept that. Type it again.</p>
+                    <div class="pv-grid">
+                        <div class="form-group" id="cs-f-user"><label for="cs-user">Username</label><input id="cs-user" type="text" autocomplete="off" maxlength="64"></div>
+                        <div class="form-group" id="cs-f-pass"><label for="cs-pass">Password</label><input id="cs-pass" type="password" autocomplete="new-password" maxlength="64"></div>
+                        <div class="form-group" id="cs-f-en"><label for="cs-en">Enable password</label><input id="cs-en" type="password" autocomplete="new-password" maxlength="64"><span class="muted pv-hint">The second password, for changing settings. Often the same as the first.</span></div>
+                    </div>
+                    <p class="muted pv-hint">TowerDesk types these on the switch for this setup only. They are not saved or shown.</p>
+                    <div class="form-actions"><button type="submit" class="btn-primary" id="cs-go">Log in</button></div>
+                </form>
+                <div class="form-actions" id="cs-again" hidden><button type="button" class="btn-secondary" id="cs-retry">Try again</button></div>
+            </section>
+
+            <section data-step="now" class="wz-off">
+                <div id="cs-reading" class="cs-progress" aria-live="polite"></div>
+                <div id="cs-summary"></div>
+            </section>
+
+            <section data-step="choose" class="wz-off">
+                <fieldset class="cs-set">
+                    <legend>Upstream ports</legend>
+                    <p class="muted pv-hint">The ports that go to your router or the rest of the network. DHCP answers are trusted only on these. Customers are on all the others.</p>
+                    <div class="cs-quick" role="group" aria-label="Quick choice">
+                        <button type="button" class="btn-secondary btn-sm" data-pick="2">Last 2</button>
+                        <button type="button" class="btn-secondary btn-sm" data-pick="4">Last 4</button>
+                        <button type="button" class="btn-secondary btn-sm" data-pick="0">None</button>
+                    </div>
+                    <div class="cs-ports cs-pick" id="cs-upstream"></div>
+                    <span class="live-error" id="cs-e-upstream" role="alert"></span>
+                </fieldset>
+
+                <fieldset class="cs-set">
+                    <legend>Management address</legend>
+                    <p class="muted pv-hint">The switch's own address on VLAN 1, so TowerDesk can reach it. All ports stay on VLAN 1.</p>
+                    <div class="pv-grid">
+                        <div class="form-group"><label for="cs-ip">Address</label><input id="cs-ip" type="text" inputmode="decimal" placeholder="192.168.1.10" autocomplete="off"><span class="live-error" id="cs-e-ip" role="alert"></span></div>
+                        <div class="form-group"><label for="cs-mask">Mask</label><input id="cs-mask" type="text" inputmode="decimal" placeholder="255.255.255.0" autocomplete="off"><span class="live-error" id="cs-e-mask" role="alert"></span></div>
+                        <div class="form-group"><label for="cs-gw">Gateway</label><input id="cs-gw" type="text" inputmode="decimal" placeholder="192.168.1.1" autocomplete="off"><span class="muted pv-hint">Usually your router.</span><span class="live-error" id="cs-e-gateway" role="alert"></span></div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="cs-set">
+                    <legend>Monitoring</legend>
+                    <label class="cs-check"><input type="checkbox" id="cs-snmp"><span><strong>Also add it to TowerDesk's monitoring</strong><span class="muted">Adds a read-only SNMP community with a random name, then adds the switch to Monitoring with it. The name is kept by TowerDesk and never shown.</span></span></label>
+                </fieldset>
+            </section>
+
+            <section data-step="preview" class="wz-off">
+                <div class="pv-off" id="cs-writeoff" hidden><strong>Writing to devices is switched off.</strong> <span>An admin can switch it on in Settings (Device setup). You can still look at the commands.</span></div>
+                <p class="cs-label">These lines will be typed on the switch, in this order:</p>
+                <pre class="pv-cmd mono" id="cs-cmds" data-no-i18n dir="ltr"></pre>
+                <ul class="cs-notes" id="cs-notes"></ul>
+                <label class="cs-check"><input type="checkbox" id="cs-save"><span><strong>Save it on the switch (write memory)</strong><span class="muted">Without this, the switch forgets the change when it restarts. You can also save after you see the result.</span></span></label>
+                <div id="cs-applying"></div>
+            </section>
+
+            <section data-step="done" class="wz-off">
+                <div id="cs-result"></div>
+                <div class="form-actions" id="cs-saveact" hidden><button type="button" class="btn-primary" id="cs-savenow">Save it on the switch now</button><span class="muted" id="cs-savemsg" role="status"></span></div>
+                <div class="form-actions"><a class="btn-secondary" href="/monitoring" id="cs-tomon" hidden>Open Monitoring</a><button type="button" class="btn-secondary" id="cs-close">Finish and disconnect</button></div>
+            </section>
+        </div></div>
+    </main>
+
+    <script src="/macreach-model.js"></script>
+    <script src="/ciscosetup-model.js"></script>
+    <script src="/stepper.js"></script>
+    <script src="/cisco-setup.js"></script>
+</body>
+</html>
