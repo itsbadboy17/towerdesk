@@ -26,7 +26,7 @@ function save(v) { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const 
 // Saved paths over the defaults: a default the owner never changed keeps following the shipped value.
 function pathsOf(v) {
   const saved = {}; (v.paths || []).forEach((p) => { saved[p.key] = p; });
-  return model.DEFAULT_PATHS.map((d) => Object.assign({}, d, saved[d.key] ? { url: saved[d.key].url !== undefined ? saved[d.key].url : d.url, expectedMbps: saved[d.key].expectedMbps == null ? null : saved[d.key].expectedMbps, addressList: saved[d.key].addressList || '', backups: saved[d.key].backups || [] } : { backups: [] }));
+  return model.DEFAULT_PATHS.map((d) => Object.assign({}, d, saved[d.key] ? { url: saved[d.key].url !== undefined ? saved[d.key].url : d.url, addressList: saved[d.key].addressList || '', backups: saved[d.key].backups || [] } : { backups: [] }));
 }
 function getSettings() {
   const v = load();
@@ -35,7 +35,7 @@ function getSettings() {
 function setSettings(input) {
   input = input || {};
   const v = load(), errors = {};
-  if (input.paths) { const r = model.validatePaths(input.paths); if (!r.ok) Object.assign(errors, r.errors); else v.paths = r.clean.map((p) => ({ key: p.key, url: p.url, backups: p.backups, expectedMbps: p.expectedMbps, addressList: p.addressList })); }
+  if (input.paths) { const r = model.validatePaths(input.paths); if (!r.ok) Object.assign(errors, r.errors); else v.paths = r.clean.map((p) => ({ key: p.key, url: p.url, backups: p.backups, addressList: p.addressList })); }
   if (input.accountUser !== undefined) {
     const u = String(input.accountUser || '').trim();
     if (u && !ACCOUNT_USER_RE.test(u)) errors.accountUser = 'Use letters, numbers and . _ @ + : - only.';
@@ -177,7 +177,6 @@ const runLaptop = guard(async (opts) => {
   opts = opts || {};
   const paths = getSettings().paths, results = [];
   startProgress('laptop', paths);
-  const outagesP = drivers.outages().catch(() => null);
   const pp = await drivers.pppoeActive();
   for (const p of paths) {
     if (!model.filesOf(p).length) continue; // no test file set for this path yet
@@ -197,7 +196,7 @@ const runLaptop = guard(async (opts) => {
   }
   setPhase('Checking where each file came from…');
   await applyProof(paths, results);
-  return addRun({ at: new Date().toISOString(), mode: 'laptop', onPppoe: pp.active, pppoeName: pp.name, paths, results: results.map(cleanResult), outages: await outagesP });
+  return addRun({ at: new Date(drivers.now()).toISOString(), mode: 'laptop', onPppoe: pp.active, pppoeName: pp.name, paths, results: results.map(cleanResult) });
 });
 async function applyProof(paths, results) {
   const checks = results.filter((r) => r.ok && r.ip).map((r) => ({ ip: r.ip, addressList: (paths.find((p) => p.key === r.key) || {}).addressList }));
@@ -271,7 +270,6 @@ const runRouter = guard(async (opts) => {
   if (!s.port) throw new Error('Choose the port that faces your provider.');
   const seconds = opts.seconds || 8, warmupMs = opts.warmupMs == null ? 1000 : opts.warmupMs, streams = opts.streams || 3;
   startProgress('router', s.paths);
-  const outagesP = drivers.outages().catch(() => null);
   setPhase('Reading the main router…');
   const urls = await Promise.all(s.paths.map((p) => Promise.all(model.filesOf(p).map((u) => drivers.finalUrl(u)))));
   const session = await openRouter(30000);
@@ -349,72 +347,14 @@ const runRouter = guard(async (opts) => {
     await cleanup(session, version).catch(() => {}); // belt and braces: anything tagged is removed
     session.close();
   }
-  return addRun({ at: new Date().toISOString(), mode: 'router', router: { id: d.id, name: d.name }, onPppoe: true, paths: s.paths, results: results.map(cleanResult), outages: await outagesP });
+  return addRun({ at: new Date(drivers.now()).toISOString(), mode: 'router', router: { id: d.id, name: d.name }, onPppoe: true, paths: s.paths, results: results.map(cleanResult) });
 });
 async function rxBytes(session) {
   const r = await session.run(['/interface/print', '?name=' + model.IFACE, '=.proplist=rx-byte']);
   return Number((r[0] || {})['rx-byte']) || 0;
 }
 
-// ---------------- is the service itself down, worldwide? ----------------
-// Read from each service's own official status feed, at the start of every check (in parallel, a few seconds at
-// most). Downdetector cannot be read by a program (it refuses with 403), so the page links to it for the owner.
-// Meta has no readable feed: FNA gets the link only.
-const DOWNDETECTOR = { ggc: 'https://downdetector.com/status/youtube/', fna: 'https://downdetector.com/status/facebook/', akamai: 'https://downdetector.com/status/akamai/', cloudflare: 'https://downdetector.com/status/cloudflare/' };
-function getJson(url, timeout) {
-  return new Promise((resolve, reject) => {
-    const req = https.get(url, { timeout: timeout || 6000, headers: { 'User-Agent': 'TowerDesk', Accept: 'application/json' } }, (res) => {
-      if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
-      let body = ''; res.setEncoding('utf8');
-      res.on('data', (c) => { body += c; if (body.length > 3e6) req.destroy(new Error('too big')); });
-      res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(e); } });
-    });
-    req.on('timeout', () => req.destroy(new Error('timeout'))); req.on('error', reject);
-  });
-}
-// Statuspage summary (Cloudflare, Akamai): only the parts that carry this path's traffic, plus a worldwide
-// major/critical outage. The worldwide "partially degraded" line is almost always on (a city somewhere), so it is ignored.
-const STATUS_WORDS = { degraded_performance: 'slow', partial_outage: 'partly down', major_outage: 'down', under_maintenance: 'under maintenance' };
-function statuspage(url, page, pick) {
-  return drivers.getJson(url, 8000).then((j) => {
-    const parts = (j.components || []).filter((c) => !c.group && pick.test(String(c.name || '')));
-    const bad = parts.filter((c) => c.status && c.status !== 'operational');
-    const ind = String((j.status || {}).indicator || 'none');
-    const big = (j.incidents || []).filter((i) => i.impact === 'major' || i.impact === 'critical');
-    const lines = bad.map((c) => String(c.name).replace(/\s*-\s*\([A-Z]{3}\)$/, '') + ' ' + (STATUS_WORDS[c.status] || c.status));
-    if (big.length || ind === 'major' || ind === 'critical') lines.unshift('worldwide: ' + (big[0] ? String(big[0].name).slice(0, 90) : String((j.status || {}).description || 'major outage')));
-    return lines.length
-      ? { state: 'issue', text: page + ': ' + lines.slice(0, 3).join('; '), source: page }
-      : { state: 'ok', text: page + ': working (' + (parts.length ? parts.length + ' parts checked' : 'no problems') + ')', source: page };
-  });
-}
-// Google Cloud incident feed: incidents without an end are still going on.
-function googleCloud() {
-  return drivers.getJson('https://status.cloud.google.com/incidents.json', 8000).then((list) => {
-    const open = (Array.isArray(list) ? list : []).filter((i) => !i.end);
-    return open.length
-      ? { state: 'issue', text: 'Google Cloud reports ' + open.length + ' ongoing problem' + (open.length === 1 ? '' : 's') + ': ' + open.slice(0, 2).map((i) => String(i.external_desc || '').replace(/\s+/g, ' ').slice(0, 90)).join('; '), source: 'Google Cloud' }
-      : { state: 'ok', text: 'Google Cloud: no ongoing problems', source: 'Google Cloud' };
-  });
-}
-async function outages() {
-  const want = {
-    ggc: googleCloud,
-    akamai: () => statuspage('https://www.akamaistatus.com/api/v2/summary.json', 'Akamai', /^(Content Delivery|Edge Delivery|Edge DNS)$/),
-    cloudflare: () => statuspage('https://www.cloudflarestatus.com/api/v2/summary.json', 'Cloudflare in Iraq', /, Iraq - \(/)
-  };
-  const out = {};
-  await Promise.all(Object.keys(DOWNDETECTOR).concat(['intl']).map(async (k) => {
-    let r = { state: 'none', text: '', source: '' };
-    if (want[k]) r = await want[k]().catch(() => ({ state: 'unknown', text: 'Could not read the status page', source: '' }));
-    out[k] = Object.assign(r, { downdetector: DOWNDETECTOR[k] || '' });
-  }));
-  return out;
-}
-
 let drivers = {
-  outages,
-  getJson,
   openApi: (o) => mikrotik.Session.open(o),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
@@ -494,4 +434,4 @@ function startScheduler(everyMs) {
 }
 function stopScheduler() { if (timer) clearInterval(timer); timer = null; keepawake.hold(false); }
 
-module.exports = { outages, day, schedule, setSchedule, tick, startScheduler, stopScheduler, hourKey, getSettings, setSettings, history, addRun, measureUrl, pppoeActive, proveIps, inList, runLaptop, planRouter, runRouter, apiWords, progress: progressNow, _account: account, _use: (d) => { drivers = Object.assign({}, drivers, d); } };
+module.exports = { day, schedule, setSchedule, tick, startScheduler, stopScheduler, hourKey, getSettings, setSettings, history, addRun, measureUrl, pppoeActive, proveIps, inList, runLaptop, planRouter, runRouter, apiWords, progress: progressNow, _account: account, _use: (d) => { drivers = Object.assign({}, drivers, d); } };

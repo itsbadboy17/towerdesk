@@ -559,7 +559,7 @@
         'No checks yet.': 'لا توجد فحوصات بعد.', 'in its address list': 'ضمن قائمة عناوينه', 'Choose…': 'اختر…',
         'Measured': 'تم القياس', 'Measured, not judged': 'تم القياس دون حكم', 'Enter the speed your provider gives to judge it': 'أدخل السرعة التي يعطيها المزوّد للحكم عليه',
         'Far below the other cache paths': 'أقل بكثير من مسارات الكاش الأخرى', 'No test file set yet': 'لم يُحدَّد ملف اختبار بعد',
-        'Is your provider giving full speed on each path? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares, and compares.': 'هل يعطيك المزوّد السرعة الكاملة على كل مسار؟ يقوم TowerDesk بالتنزيل من GGC وFNA وAkamai وCloudflare ومن الخارج عبر اتصال PPPoE للاختبار لا يشاركه أحد، ثم يقارن.',
+        'How fast is each path right now? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares. Speeds change with the hour: check every hour to see the busy times.': 'ما سرعة كل مسار الآن؟ يقوم TowerDesk بالتنزيل من GGC وFNA وAkamai وCloudflare ومن الخارج عبر اتصال PPPoE للاختبار لا يشاركه أحد. تتغير السرعات حسب الساعة: افحص كل ساعة لترى أوقات الذروة.',
         'Connect this computer to your provider\'s line and dial the PPPoE test account first. Nothing on your routers changes.': 'وصّل هذا الحاسوب بخط المزوّد واتصل بحساب PPPoE للاختبار أولاً. لا يتغيّر شيء في الراوترات.',
         'The main MikroTik opens a short PPPoE test session itself, downloads, and removes it again. Works from anywhere.': 'يفتح الميكروتك الرئيسي جلسة PPPoE قصيرة للاختبار بنفسه، ويقوم بالتنزيل ثم يحذفها. يعمل من أي مكان.',
         'Expected speeds are optional. Ask your provider what the test account should get on each path and type it here: each result then gets a clear verdict.': 'السرعات المتوقعة اختيارية. اسأل المزوّد عن السرعة المفروضة لحساب الاختبار على كل مسار واكتبها هنا: عندها تحصل كل نتيجة على حكم واضح.',
@@ -575,6 +575,9 @@
         'Only used by "From the main router". The test runs in RouterOS safe mode over SSH: if the router loses contact with TowerDesk, it undoes the test by itself.': 'يُستخدم فقط في "من الراوتر الرئيسي". يجري الفحص في الوضع الآمن لـ RouterOS عبر SSH: إذا فقد الراوتر الاتصال بـ TowerDesk يتراجع عن الفحص بنفسه.',
         'The MikroTik connected to your provider. Also used for the address lists.': 'الميكروتك المتصل بالمزوّد. يُستخدم أيضاً لقوائم العناوين.',
         'of': 'من أصل', 'expected': 'متوقعة', 'Waiting': 'بالانتظار', 'Testing…': 'جارٍ الفحص…',
+        'Not from its path': 'ليس من مساره', 'All measured': 'تم قياس الكل', 'Some failed': 'تعذّر بعضها', 'Nothing measured': 'لم يُقَس شيء',
+        'The path was measured.': 'تم قياس المسار.',
+        'Each path has a test file and up to 4 backups (another address or IP). A check tries them in order until one downloads.': 'لكل مسار ملف اختبار وحتى 4 ملفات احتياطية (عنوان أو IP آخر). يجربها الفحص بالترتيب حتى ينجح أحدها.',
         'Every hour': 'كل ساعة', 'Check every hour…': 'افحص كل ساعة…', 'Check every hour': 'افحص كل ساعة', 'Start checking every hour': 'ابدأ الفحص كل ساعة', 'Stop': 'إيقاف',
         'Leave this PC on and TowerDesk checks by itself at 1:00, 2:00, 3:00… Come back later and read the whole day hour by hour.': 'اترك هذا الحاسوب يعمل وسيفحص TowerDesk بنفسه عند الساعة 1:00 و2:00 و3:00… وعند عودتك تقرأ اليوم كله ساعة بساعة.',
         'Checking every hour from this computer': 'يفحص كل ساعة من هذا الحاسوب', 'Checking every hour from the main router': 'يفحص كل ساعة من الراوتر الرئيسي',
@@ -777,6 +780,9 @@
     // Speed check: progress line and the PPPoE status.
     PATTERNS.push([/^Checking (\d+) paths, about (\d+) seconds… (\d+) s$/, function (m) { return 'جارٍ فحص ' + m[1] + ' مسارات، حوالي ' + m[2] + ' ثانية… ' + m[3] + ' ث'; }]);
     PATTERNS.push([/^This computer is on PPPoE \((.+)\)$/, function (m) { return 'هذا الحاسوب على اتصال PPPoE (' + m[1] + ')'; }]);
+    PATTERNS.push([/^All (\d+) paths measured\.(.*)$/, function (m) { return 'تم قياس كل المسارات (' + m[1] + ').' + m[2]; }]);
+    PATTERNS.push([/^(\d+) of (\d+) paths measured\. Could not download: (.+)$/, function (m) { return 'تم قياس ' + m[1] + ' من ' + m[2] + ' مسارات. تعذّر تنزيل: ' + m[3]; }]);
+    PATTERNS.push([/^No path could be measured(.*)\. Check that the PPPoE test account reaches the internet, then try again\.$/, function (m) { return 'تعذّر قياس أي مسار' + m[1] + '. تأكد أن حساب PPPoE للاختبار يصل إلى الإنترنت، ثم أعد المحاولة.'; }]);
     PATTERNS.push([/^What is added for about a minute \(RouterOS (.+)\)$/, function (m) { return 'ما يُضاف لمدة دقيقة تقريباً (RouterOS ' + m[1] + ')'; }]);
 
     var ATTRS = ['placeholder', 'aria-label', 'title'];
@@ -872,6 +878,14 @@
         } else if (lang !== 'ar' && observer) { observer.disconnect(); observer = null; }
     }
 
-    window.TowerDesk.i18n = { apply: apply, size: Object.keys(AR).length };
+    // Words a page added with TowerDesk.addArabic (app.js): never replace an entry already here.
+    function merge(dict) {
+        var added = false;
+        Object.keys(dict || {}).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(AR, k)) { AR[k] = dict[k]; added = true; } });
+        if (added && lang === 'ar' && document.body) walk(document.body);
+    }
+    merge(window.TowerDesk.arExtra);
+
+    window.TowerDesk.i18n = { apply: apply, merge: merge, size: Object.keys(AR).length };
     apply(document.documentElement.lang);
 })();

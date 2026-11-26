@@ -1,6 +1,6 @@
 // Speed check page: choose laptop or router, press Start, read each path's tile and the verdict, copy or send the
 // result. "Every hour" runs a check at 1:00, 2:00 … while the owner is away; "Hour by hour" shows one day of them.
-// Earlier checks show every path side by side. Settings (test files with up to 4 backups each, expected speeds, the
+// Earlier checks show every path side by side. Settings (test files with up to 4 backups each, the
 // main router and test account) live in a pop-up. The test account's password is sent once and never comes back.
 (function () {
     'use strict';
@@ -8,9 +8,12 @@
     var esc = window.TowerDesk.fmt.esc;
     var SM = window.TowerDesk.speedcheckModel, MSG = window.TowerDesk.messages;
     var state = { mode: 'laptop', data: null, running: false, timer: null, lastText: '', back: null, phase: '', day: null, shown: [] };
-    var STATE_TEXT = { ok: 'Full speed', low: 'Too slow', 'below-others': 'Far below the others', unconfirmed: 'Path not confirmed', failed: 'Could not download', skipped: 'Not set', measured: 'Measured' };
-    var TONE = { ok: 'ok', low: 'bad', 'below-others': 'bad', unconfirmed: 'warn', failed: 'warn', skipped: 'none', measured: 'none' };
-    var VERDICT_TEXT = { 'provider-ok': 'Provider side fine', 'provider-low': 'Provider side slow', unclear: 'Not every path checked', unjudged: 'Measured, not judged' };
+    // Measure only: a downloaded path is "Measured" with a green check, whatever its speed; amber only when it could not
+    // download or did not come from its own path. The owner compares speeds across hours; nothing is judged here.
+    var STATE_TEXT = { measured: 'Measured', unconfirmed: 'Not from its path', failed: 'Could not download', skipped: 'Not set' };
+    var TONE = { measured: 'ok', unconfirmed: 'warn', failed: 'warn', skipped: 'none' };
+    var VERDICT_TEXT = { all: 'All measured', partial: 'Some failed', none: 'Nothing measured' };
+    var VERDICT_TONE = { all: 'ok', partial: 'warn', none: 'warn' };
     var CHECK = '<svg class="sc-check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M5.5 10.5l3 3 6-6.5"/></svg>';
 
     function api(method, url, body) {
@@ -23,41 +26,40 @@
     function paths() { return (state.data && state.data.paths) || SM.DEFAULT_PATHS; }
     function hhmm(d) { d = new Date(d); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
     function fromText(run) { return (run.scheduled ? 'Every hour · ' : '') + (run.mode === 'router' ? 'Main router' : 'This computer'); }
+    // "From" as icons: a PC or a router, and a small clock for the hourly checks. The words stay for screen readers and
+    // as a tooltip.
+    var ICON_PC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>';
+    var ICON_ROUTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 16.5h.01M10.5 16.5h.01M8 13 6 6M16 13l2-7"/></svg>';
+    var ICON_HOURLY = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+    function fromHtml(run) {
+        var t = fromText(run);
+        return '<span class="sc-from" title="' + esc(t) + '">' + (run.mode === 'router' ? ICON_ROUTER : ICON_PC) + (run.scheduled ? '<span class="sc-from-hourly">' + ICON_HOURLY + '</span>' : '') + '<span class="sr-only">' + esc(t) + '</span></span>';
+    }
+    function chipHtml(state) { return '<span class="sc-chip ' + TONE[state] + '">' + (state === 'measured' ? CHECK : '') + '<span>' + esc(STATE_TEXT[state]) + '</span></span>'; }
 
     // ---------- the five tiles ----------
-    function outageHtml(o) {
-        if (!o || (!o.text && !o.downdetector)) return '';
-        var dd = o.downdetector ? ' <a class="sc-dd" href="' + esc(o.downdetector) + '" target="_blank" rel="noopener">Downdetector ↗</a>' : '';
-        if (!o.text) return '<div class="sc-tile-out none">' + dd + '</div>';
-        return '<div class="sc-tile-out ' + esc(o.state) + '" title="From the service\'s own status page">' + (o.state === 'issue' ? '⚠ ' : o.state === 'ok' ? '✓ ' : '') + '<span>' + esc(o.text) + '</span>' + dd + '</div>';
-    }
     function tilesHtml(run) {
         if (run && run.failed) return '';
         var v = run ? SM.verdict(run.paths, run.results) : null;
         var byKey = {}; ((run && run.results) || []).forEach(function (r) { byKey[r.key] = r; });
-        var outs = (run && run.outages) || {};
         return paths().map(function (p) {
             var row = v ? v.rows.filter(function (r) { return r.key === p.key; })[0] : null;
             var res = byKey[p.key] || {};
-            var tone = row ? TONE[row.state] : 'none';
+            var tone = row ? 'st-' + row.state : 'none';
             var value = row && row.mbps !== null ? num(row.mbps) + '<span class="sc-unit">Mb/s</span>' : '–';
-            var expected = row ? row.expected : p.expectedMbps;
-            var pct = row && row.mbps !== null && expected ? Math.min(100, Math.round(row.mbps / expected * 100)) : null;
             var from = res.ip ? num(res.ip) + (res.rdns ? ' · ' + esc(res.rdns) : '') : (res.host ? esc(res.host) : '');
             return '<div class="sc-tile ' + tone + '">' +
-                '<div class="sc-tile-head"><span class="sc-tile-name">' + (tone === 'ok' ? CHECK : '') + esc(p.name) + '</span>' + (row ? '<span class="sc-chip ' + tone + '">' + esc(STATE_TEXT[row.state]) + '</span>' : (!SM.filesOf(p).length ? '<span class="sc-chip none">' + esc(STATE_TEXT.skipped) + '</span>' : '')) + '</div>' +
+                '<div class="sc-tile-head"><span class="sc-tile-name">' + esc(p.name) + '</span>' + (row ? chipHtml(row.state) : (!SM.filesOf(p).length ? chipHtml('skipped') : '')) + '</div>' +
                 '<div class="sc-tile-value">' + value + '</div>' +
-                '<div class="sc-bar"' + (pct === null ? ' hidden' : '') + '><span style="width:' + (pct || 0) + '%"></span></div>' +
-                '<div class="sc-tile-sub">' + (expected ? '<span>of</span> ' + num(SM.roundMbps(expected) + ' Mb/s') + ' <span>expected</span>' : esc(p.about || '')) + '</div>' +
-                (row && row.note && row.state !== 'ok' ? '<div class="sc-tile-note">' + esc(row.note) + '</div>' : '') +
+                '<div class="sc-tile-sub">' + esc(p.about || '') + '</div>' +
+                (row && row.note && row.state !== 'measured' ? '<div class="sc-tile-note">' + esc(row.note) + '</div>' : '') +
                 (res.file > 0 ? '<div class="sc-tile-note sc-backup-used"><span>Backup</span> ' + num(res.file) + ' <span>used: the main file did not answer.</span></div>' : '') +
                 (from ? '<div class="sc-tile-from" title="Where the file came from">' + from + (res.proof === true ? ' · in its address list' : '') + '</div>' : '') +
-                outageHtml(outs[p.key]) +
                 '</div>';
         }).join('');
     }
     // While a check runs: one path at a time. Waiting -> Testing (animated) -> green check with its speed.
-    var STEP_TEXT = { waiting: 'Waiting', running: 'Testing…', done: 'Done', failed: 'Could not download', skipped: 'Not set' };
+    var STEP_TEXT = { waiting: 'Waiting', running: 'Testing…', done: 'Measured', failed: 'Could not download', skipped: 'Not set' };
     function progressTiles(prog) {
         var by = {}; ((prog && prog.steps) || []).forEach(function (s) { by[s.key] = s; });
         return paths().map(function (p) {
@@ -65,7 +67,7 @@
             var value = s.state === 'done' && s.mbps !== null ? num(s.mbps) + '<span class="sc-unit">Mb/s</span>'
                 : s.state === 'running' ? '<span class="sc-dots" aria-hidden="true"><i></i><i></i><i></i></span>' : '–';
             return '<div class="sc-tile step-' + s.state + '" aria-busy="' + (s.state === 'running') + '">' +
-                '<div class="sc-tile-head"><span class="sc-tile-name">' + (s.state === 'done' ? CHECK : '') + esc(p.name) + '</span><span class="sc-chip st-' + s.state + '">' + esc(STEP_TEXT[s.state]) + '</span></div>' +
+                '<div class="sc-tile-head"><span class="sc-tile-name">' + esc(p.name) + '</span><span class="sc-chip st-' + s.state + '">' + (s.state === 'done' ? CHECK : '') + '<span>' + esc(STEP_TEXT[s.state]) + '</span></span></div>' +
                 '<div class="sc-tile-value">' + value + '</div>' +
                 '<div class="sc-bar' + (s.state === 'running' ? ' sc-bar-run' : '') + '"' + (s.state === 'running' || s.state === 'done' ? '' : ' hidden') + '><span style="width:' + (s.state === 'done' ? 100 : 0) + '%"></span></div>' +
                 '<div class="sc-tile-sub">' + esc(p.about || '') + '</div></div>';
@@ -96,13 +98,13 @@
         return ps.map(function (p) {
             var r = by[p.key], v = r && r.mbps !== null ? r.mbps : null;
             var bar = max && v !== null && max[p.key] ? '<span class="sc-mini" aria-hidden="true"><i style="width:' + Math.max(4, Math.round(v / max[p.key] * 100)) + '%"></i></span>' : '';
-            return '<td class="num"><span class="sc-val ' + (r ? TONE[r.state] : 'none') + '">' + (v !== null ? num(v) : '–') + '</span>' + bar + '</td>';
+            return '<td class="num"><span class="sc-val ' + (r ? 'st-' + r.state : 'none') + '"' + (r && r.state !== 'measured' && r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + (v !== null ? num(v) : '–') + '</span>' + bar + '</td>';
         }).join('');
     }
     function resultCell(run) {
         if (run.failed) return '<td><span class="sc-chip warn" title="' + esc(run.error || '') + '">Did not run</span></td>';
         var v = SM.verdict(run.paths, run.results);
-        return '<td><span class="sc-chip ' + ({ 'provider-ok': 'ok', 'provider-low': 'bad' })[v.overall] + '">' + esc(VERDICT_TEXT[v.overall]) + '</span></td>';
+        return '<td><span class="sc-chip ' + VERDICT_TONE[v.overall] + '">' + (v.overall === 'all' ? CHECK : '') + '<span>' + esc(VERDICT_TEXT[v.overall]) + '</span></span></td>';
     }
     function headHtml(first) { return '<tr><th>' + first + '</th><th>From</th>' + paths().map(function (p) { return '<th class="num">' + esc(p.name) + '</th>'; }).join('') + '<th>Result</th></tr>'; }
     function renderHistory(list) {
@@ -110,7 +112,7 @@
         $('sc-history-head').innerHTML = headHtml('When');
         if (!list.length) { $('sc-history').innerHTML = '<tr><td colspan="' + (ps.length + 3) + '" class="muted">No checks yet.</td></tr>'; return; }
         $('sc-history').innerHTML = list.map(function (run, i) {
-            return '<tr class="sc-hrow" data-sc-run="h' + i + '" tabindex="0"><td>' + num(new Date(run.at).toLocaleString()) + '</td><td>' + esc(fromText(run)) + '</td>' + cellsHtml(run, ps) + resultCell(run) + '</tr>';
+            return '<tr class="sc-hrow" data-sc-run="h' + i + '" tabindex="0"><td>' + num(new Date(run.at).toLocaleString()) + '</td><td>' + fromHtml(run) + '</td>' + cellsHtml(run, ps) + resultCell(run) + '</tr>';
         }).join('');
     }
 
@@ -139,7 +141,7 @@
             var run = byHour[h], label = num(String(h).padStart(2, '0') + ':00');
             if (!run) { rows.push('<tr class="sc-gap"><td>' + label + '</td><td colspan="' + (ps.length + 2) + '" class="muted">No check in this hour (the PC was off, asleep, or the hourly check was not on)</td></tr>'); continue; }
             state.shown.push(run);
-            rows.push('<tr class="sc-hrow" data-sc-run="d' + (state.shown.length - 1) + '" tabindex="0"><td>' + label + '</td><td>' + esc(fromText(run)) + '</td>' + cellsHtml(run, ps, max) + resultCell(run) + '</tr>');
+            rows.push('<tr class="sc-hrow" data-sc-run="d' + (state.shown.length - 1) + '" tabindex="0"><td>' + label + '</td><td>' + fromHtml(run) + '</td>' + cellsHtml(run, ps, max) + resultCell(run) + '</tr>');
         }
         $('sc-day-body').innerHTML = rows.join('');
     }
@@ -196,7 +198,6 @@
                 '<input type="text" id="sc-url-' + esc(p.key) + '" class="sc-url" value="' + esc(p.url) + '" placeholder="Not set: ask your provider for a file on this path" autocomplete="off">' +
                 '<div class="sc-bks">' + bks.map(function (u, i) { return backupRow(u, i + 1); }).join('') + '</div>' +
                 '<button type="button" class="sc-def sc-addbk" data-sc-addbk' + (bks.length >= SM.MAX_BACKUPS ? ' hidden' : '') + '>+ Add a backup file</button></div>' +
-                '<label class="sc-f sc-f-exp"><span>Expected Mb/s</span><input type="number" class="sc-exp" min="0.1" max="10000" step="0.1" value="' + esc(p.expectedMbps == null ? '' : p.expectedMbps) + '"></label>' +
                 '<label class="sc-f sc-f-list"><span>Address list</span><input type="text" class="sc-list" placeholder="' + esc(p.name) + '" value="' + esc(p.addressList || '') + '" autocomplete="off"></label>' +
                 '<span class="live-error sc-err" data-err="' + esc(p.key) + '"></span></div>';
         }).join('');
@@ -230,7 +231,7 @@
             return {
                 key: row.dataset.key, url: row.querySelector('.sc-url').value.trim(),
                 backups: Array.prototype.map.call(row.querySelectorAll('.sc-bk-url'), function (i) { return i.value.trim(); }).filter(Boolean),
-                expectedMbps: row.querySelector('.sc-exp').value, addressList: row.querySelector('.sc-list').value.trim()
+                addressList: row.querySelector('.sc-list').value.trim()
             };
         });
         Array.prototype.forEach.call(document.querySelectorAll('#sc-settings .live-error'), function (e) { e.textContent = ''; });

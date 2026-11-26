@@ -20,7 +20,7 @@
 
     <main class="main sc-page">
         <header class="content-header"><h1>Speed check</h1><div class="controls"><button type="button" class="btn-secondary" id="sc-open-settings">Settings</button></div></header>
-        <p class="muted pv-lead">Is your provider giving full speed on each path? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares, and compares.</p>
+        <p class="muted pv-lead">How fast is each path right now? TowerDesk downloads from GGC, FNA, Akamai, Cloudflare and abroad through a PPPoE test connection that nobody else shares. Speeds change with the hour: check every hour to see the busy times.</p>
 
         <section class="card sc-run" aria-labelledby="sc-run-title"><div class="card-header"><h2 id="sc-run-title">Run a check</h2><span class="card-actions" id="sc-pppoe" role="status"></span></div><div class="card-body">
             <div class="sc-seg" role="radiogroup" aria-label="Where the test runs">
@@ -49,7 +49,7 @@
             <div class="modal-header"><strong id="sc-settings-title">Speed check settings</strong><button type="button" class="close-btn" data-sc-close aria-label="Close">×</button></div>
             <div class="modal-body">
                 <h3 class="sc-sec">Paths</h3>
-                <p class="muted">Expected speeds are optional: ask your provider what the test account should get on each path. With them, each result gets a clear verdict.</p>
+                <p class="muted">Each path has a test file and up to 4 backups (another address or IP). A check tries them in order until one downloads.</p>
                 <div class="sc-path-list" id="sc-paths"></div>
                 <h3 class="sc-sec">For checks from the main router</h3>
                 <p class="muted">Only used by "From the main router". The test runs in RouterOS safe mode over SSH: if the router loses contact with TowerDesk, it undoes the test by itself.</p>

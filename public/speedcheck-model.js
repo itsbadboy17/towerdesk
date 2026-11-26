@@ -17,14 +17,13 @@
     // Akamai range (109.230.127.x, the same as TikTok); the FNA file (WhatsApp's app, on Meta's network) came from Meta
     // abroad from that line, so whether a tower's FNA serves it is shown by 'Came from'. The owner can change any of them.
     var DEFAULT_PATHS = [
-        { key: 'ggc', name: 'GGC', about: 'Google cache: YouTube, Play Store', url: 'https://redirector.gvt1.com/edgedl/chrome/install/GoogleChromeStandaloneEnterprise64.msi', expectedMbps: null, addressList: '' },
-        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: 'https://www.whatsapp.com/android/current/WhatsApp.apk', expectedMbps: null, addressList: '' },
-        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: 'https://cdn.akamai.steamstatic.com/client/installer/steam.dmg', expectedMbps: null, addressList: '' },
-        { key: 'cloudflare', name: 'Cloudflare', about: 'Cloudflare network', url: 'https://speed.cloudflare.com/__down?bytes=25000000', expectedMbps: null, addressList: '' },
-        { key: 'intl', name: 'International', about: 'Not cached in Iraq', url: 'https://proof.ovh.net/files/100Mb.dat', expectedMbps: null, addressList: '' }
+        { key: 'ggc', name: 'GGC', about: 'Google cache: YouTube, Play Store', url: 'https://redirector.gvt1.com/edgedl/chrome/install/GoogleChromeStandaloneEnterprise64.msi', addressList: '' },
+        { key: 'fna', name: 'FNA', about: 'Facebook cache: Facebook, Instagram, WhatsApp', url: 'https://www.whatsapp.com/android/current/WhatsApp.apk', addressList: '' },
+        { key: 'akamai', name: 'Akamai', about: 'Akamai cache: TikTok and others', url: 'https://cdn.akamai.steamstatic.com/client/installer/steam.dmg', addressList: '' },
+        { key: 'cloudflare', name: 'Cloudflare', about: 'Cloudflare network', url: 'https://speed.cloudflare.com/__down?bytes=25000000', addressList: '' },
+        { key: 'intl', name: 'International', about: 'Not cached in Iraq', url: 'https://proof.ovh.net/files/100Mb.dat', addressList: '' }
     ];
 
-    var CACHE = { ggc: 1, fna: 1, akamai: 1 };
     var MAX_BACKUPS = 4;
     // The files to try for a path, main first.
     function filesOf(p) { return [p && p.url].concat((p && p.backups) || []).filter(function (u) { return !!u; }); }
@@ -55,9 +54,6 @@
                 if (!URL_RE.test(b)) errors[c.key] = 'Each backup is a web address that starts with http:// or https://.';
                 else if (b !== url && c.backups.indexOf(b) === -1 && c.backups.length < MAX_BACKUPS) c.backups.push(b);
             });
-            var e = p.expectedMbps === undefined || p.expectedMbps === null || p.expectedMbps === '' ? null : Number(p.expectedMbps);
-            if (e !== null && !(e > 0 && e <= 10000)) errors[c.key] = 'The expected speed is a number of Mb/s, or empty.';
-            c.expectedMbps = e;
             var al = String(p.addressList || '').trim();
             if (al && !LIST_RE.test(al)) errors[c.key] = 'An address-list name uses letters, numbers, dot, dash or underscore.';
             c.addressList = al;
@@ -66,45 +62,33 @@
         return { ok: Object.keys(errors).length === 0, errors: errors, clean: clean };
     }
 
-    function median(a) { var s = a.slice().sort(function (x, y) { return x - y; }); var m = Math.floor(s.length / 2); return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; }
-
-    // paths + results -> rows with a state each, and one overall verdict:
-    //   ok, low (below the expected speed), below-others (far below the other paths, no expected speed set),
-    //   unconfirmed (the download did not come from where it should), failed.
+    // paths + results -> rows with a state each, and one overall line.
+    // Measure only, never judge: the provider's speeds hold only at peak (night) load, so a morning check cannot be
+    // compared with them. Each path is: measured, failed (could not download), unconfirmed (downloaded, but the file did
+    // not come from that path's address list) or skipped (no test file). Overall: all, partial or none measured.
+    // Compare hours in "Hour by hour" to see busy times.
+    function names(rows) { return rows.map(function (r) { return r.name; }).join(', '); }
     function verdict(paths, results) {
         var byKey = {}; (results || []).forEach(function (r) { byKey[r.key] = r; });
-        // Without an expected speed only the cache paths can be compared with each other: international and
-        // Cloudflare are normally slower than a local cache, which is not a fault.
-        var good = (results || []).filter(function (r) { return r.ok && r.confirmed !== false && CACHE[r.key]; });
         var rows = (paths || []).map(function (p) {
             var r = byKey[p.key];
-            var row = { key: p.key, name: p.name, mbps: r && r.ok ? roundMbps(r.mbps) : null, expected: p.expectedMbps, state: 'ok', note: '' };
-            if (!p.url) { row.state = 'skipped'; row.note = 'No test file set yet'; return row; }
+            var row = { key: p.key, name: p.name, mbps: r && r.ok ? roundMbps(r.mbps) : null, state: 'measured', note: '' };
+            if (!filesOf(p).length) { row.state = 'skipped'; row.note = 'No test file set yet'; return row; }
             if (!r || !r.ok) { row.state = 'failed'; row.note = (r && r.error) || 'Could not download'; return row; }
-            if (r.confirmed === false) { row.state = 'unconfirmed'; row.note = 'The file did not come from the ' + p.name + ' path'; return row; }
-            if (p.expectedMbps) { if (r.mbps < p.expectedMbps * 0.8) { row.state = 'low'; row.note = 'Below the ' + roundMbps(p.expectedMbps) + ' Mb/s it should get'; } }
-            else {
-                var others = good.filter(function (x) { return x.key !== r.key; }).map(function (x) { return x.mbps; });
-                if (CACHE[p.key] && others.length >= 1) { if (r.mbps < median(others) * 0.5) { row.state = 'below-others'; row.note = 'Far below the other cache paths'; } }
-                else { row.state = 'measured'; row.note = 'Enter the speed your provider gives to judge it'; }
-            }
+            if (r.confirmed === false) { row.state = 'unconfirmed'; row.note = 'The file did not come from the ' + p.name + ' path'; }
             return row;
         });
-        var low = rows.filter(function (r) { return r.state === 'low' || r.state === 'below-others'; });
-        var unsure = rows.filter(function (r) { return r.state === 'failed' || r.state === 'unconfirmed'; });
+        var set = rows.filter(function (r) { return r.state !== 'skipped'; });
+        var done = rows.filter(function (r) { return r.state === 'measured' || r.state === 'unconfirmed'; });
+        var failed = rows.filter(function (r) { return r.state === 'failed'; });
+        var notFrom = rows.filter(function (r) { return r.state === 'unconfirmed'; });
         var skipped = rows.filter(function (r) { return r.state === 'skipped'; });
-        var unjudged = rows.filter(function (r) { return r.state === 'measured'; });
         var overall, sentence;
-        if (low.length) { overall = 'provider-low'; sentence = low.map(function (r) { return r.name; }).join(', ') + (low.length === 1 ? ' is' : ' are') + ' too slow on the test connection. That is on the provider side: call your provider with this result.'; }
-        else if (unsure.length) {
-            overall = 'unclear';
-            var okRows = rows.filter(function (r) { return r.state === 'ok'; });
-            sentence = !okRows.length && !unjudged.length
-                ? 'No path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + '). Check that the PPPoE test account reaches the internet, then try again.'
-                : 'Not every path could be checked (' + unsure.map(function (r) { return r.name; }).join(', ') + ').' + (okRows.length ? ' ' + okRows.map(function (r) { return r.name; }).join(', ') + (okRows.length === 1 ? ' is' : ' are') + ' at full speed.' : '');
-        }
-        else if (unjudged.length) { overall = 'unjudged'; sentence = 'No problem found on the paths that could be judged. ' + unjudged.map(function (r) { return r.name; }).join(', ') + (unjudged.length === 1 ? ' was' : ' were') + ' measured, but need the speed your provider gives to say whether that is right: ask your provider and enter it in Settings.'; }
-        else { overall = 'provider-ok'; sentence = (skipped.length ? 'Every path that was checked is at full speed' : 'Every path is at full speed') + '. The provider side is fine: the problem is in your network or at the customer.' + (skipped.length ? ' Not checked (no test file set): ' + skipped.map(function (r) { return r.name; }).join(', ') + '.' : ''); }
+        if (!done.length) { overall = 'none'; sentence = 'No path could be measured' + (failed.length ? ' (' + names(failed) + ')' : '') + '. Check that the PPPoE test account reaches the internet, then try again.'; }
+        else if (failed.length) { overall = 'partial'; sentence = done.length + ' of ' + set.length + ' paths measured. Could not download: ' + names(failed) + '.'; }
+        else { overall = 'all'; sentence = (done.length === 1 ? 'The path was measured.' : 'All ' + done.length + ' paths measured.'); }
+        if (notFrom.length) sentence += ' Not from its own path: ' + names(notFrom) + '.';
+        if (skipped.length && done.length) sentence += ' Not checked (no test file): ' + names(skipped) + '.';
         return { rows: rows, overall: overall, sentence: sentence };
     }
 
@@ -115,9 +99,9 @@
         var head = ar ? 'فحص السرعة (' + (run.mode === 'router' ? 'من الراوتر' : 'من اللابتوب') + ') ' + when : 'Speed check (' + (run.mode === 'router' ? 'router' : 'laptop') + ') ' + when;
         var lines = v.rows.map(function (r) {
             var val = r.state === 'skipped' ? (ar ? 'لم يُحدَّد ملف' : 'not set') : r.mbps === null ? (ar ? 'فشل' : 'failed') : r.mbps + ' Mb/s';
-            return '• ' + r.name + ': ' + val + (r.expected ? ' / ' + roundMbps(r.expected) : '') + (r.state === 'ok' ? ' ✓' : r.state === 'measured' || r.state === 'skipped' ? '' : ' ✗');
+            return '• ' + r.name + ': ' + val + (r.state === 'measured' ? ' ✓' : r.state === 'failed' ? ' ✗' : '');
         });
-        var verdictLine = ar ? ({ 'provider-ok': 'كل المسارات بالسرعة الكاملة. جهة المزوّد سليمة.', 'provider-low': 'مسار أو أكثر أبطأ من المطلوب على خط الاختبار: المشكلة من جهة المزوّد.', unclear: 'لم يمكن فحص كل المسارات.', unjudged: 'تم القياس، لكن بعض المسارات تحتاج السرعة المفروضة من المزوّد للحكم عليها.' })[v.overall] : v.sentence;
+        var verdictLine = ar ? ({ all: 'تم قياس كل المسارات.', partial: 'تعذّر تنزيل بعض المسارات.', none: 'تعذّر قياس أي مسار.' })[v.overall] : v.sentence;
         return [head].concat(lines, [verdictLine]).join('\n');
     }
 

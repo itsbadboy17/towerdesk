@@ -22,54 +22,39 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.deepStrictEqual(M.DEFAULT_PATHS.map((p) => p.key), ['ggc', 'fna', 'akamai', 'cloudflare', 'intl']);
     assert.ok(M.validatePaths(M.DEFAULT_PATHS).ok);
   });
-  await check('path settings are checked: web address, speed range, address-list name', () => {
+  await check('path settings are checked: web address and address-list name', () => {
     const bad = (o) => M.validatePaths(P({ ggc: o })).errors.ggc;
-    assert.ok(bad({ url: 'ftp://x/y' })); assert.ok(bad({ url: 'https://a b' })); assert.ok(bad({ url: 'https://x/"y' }));
-    assert.ok(bad({ expectedMbps: 0 })); assert.ok(bad({ expectedMbps: 20000 })); assert.ok(bad({ addressList: 'GGC list' }));
-    const c = M.validatePaths(P({ ggc: { expectedMbps: '15', addressList: 'GGC' } })).clean;
-    assert.strictEqual(c[0].expectedMbps, 15); assert.strictEqual(c[0].addressList, 'GGC');
-    assert.strictEqual(M.validatePaths(P({ ggc: { expectedMbps: '' } })).clean[0].expectedMbps, null);
+    assert.ok(bad({ url: 'ftp://x/y' })); assert.ok(bad({ url: 'https://a b' })); assert.ok(bad({ url: 'https://x/"y' })); assert.ok(bad({ addressList: 'GGC list' }));
+    const c = M.validatePaths(P({ ggc: { addressList: 'GGC', expectedMbps: 15 } })).clean;
+    assert.strictEqual(c[0].addressList, 'GGC'); assert.strictEqual(c[0].expectedMbps, undefined, 'expected speeds are no longer kept');
   });
-  await check('with expected speeds: full speed is fine, well below is the provider', () => {
-    const paths = P({ ggc: { expectedMbps: 15 }, akamai: { expectedMbps: 15 } });
-    const v = M.verdict(paths, [R('ggc', 14.6), R('fna', 15), R('akamai', 6), R('cloudflare', 15), R('intl', 1.7)]);
-    assert.strictEqual(v.rows.find((r) => r.key === 'ggc').state, 'ok');
-    assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'low');
-    assert.strictEqual(v.overall, 'provider-low'); assert.ok(/Akamai/.test(v.sentence));
+  await check('measure only: every downloaded path is measured, whatever its speed, and nobody is blamed', () => {
+    const v = M.verdict(P(), [R('ggc', 33), R('fna', 4), R('akamai', 31), R('cloudflare', 0.6), R('intl', 1.8)]);
+    assert.ok(v.rows.every((r) => r.state === 'measured'));
+    assert.strictEqual(v.overall, 'all'); assert.strictEqual(v.sentence, 'All 5 paths measured.');
+    assert.ok(!/provider|slow|below/i.test(v.sentence));
   });
-  await check('without expected speeds: a cache path far below the other caches stands out', () => {
-    const v = M.verdict(P(), [R('ggc', 15), R('fna', 14.8), R('akamai', 4), R('cloudflare', 15.2), R('intl', 14.9)]);
-    assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'below-others');
-    assert.strictEqual(v.overall, 'provider-low');
+  await check('old checks that saved expected speeds are shown as measured too', () => {
+    const v = M.verdict(P({ ggc: { expectedMbps: 15 } }), [R('ggc', 3)]);
+    assert.strictEqual(v.rows.find((r) => r.key === 'ggc').state, 'measured');
   });
-  await check('without expected speeds: international slower than the cache is normal, not a provider fault', () => {
-    const v = M.verdict(P(), [R('ggc', 33), R('fna', 30), R('akamai', 31), R('cloudflare', 0.6), R('intl', 1.8)]);
-    assert.strictEqual(v.rows.find((r) => r.key === 'intl').state, 'measured');
-    assert.strictEqual(v.rows.find((r) => r.key === 'cloudflare').state, 'measured');
-    assert.strictEqual(v.overall, 'unjudged'); assert.ok(/provider gives/.test(v.sentence));
+  await check('a download from an unconfirmed place says so, still with its speed', () => {
+    const v = M.verdict(P(), [R('ggc', 15), R('fna', 15), R('akamai', 3, { confirmed: false }), R('cloudflare', 15), R('intl', 15)]);
+    const ak = v.rows.find((r) => r.key === 'akamai');
+    assert.strictEqual(ak.state, 'unconfirmed'); assert.strictEqual(ak.mbps, 3);
+    assert.strictEqual(v.overall, 'all'); assert.ok(/Not from its own path: Akamai/.test(v.sentence));
   });
-  await check('with every expected speed met, the provider side is fine', () => {
-    const paths = P({ ggc: { expectedMbps: 15 }, fna: { expectedMbps: 15 }, akamai: { expectedMbps: 15 }, cloudflare: { expectedMbps: 15 }, intl: { expectedMbps: 1.8 } });
-    const all = M.verdict(paths, [R('ggc', 15), R('fna', 14.8), R('akamai', 15), R('cloudflare', 15.2), R('intl', 1.75)]);
-    assert.strictEqual(all.overall, 'provider-ok'); assert.ok(/customer|your network/i.test(all.sentence));
-  });
-  await check('a download from an unconfirmed place is never blamed on the provider', () => {
-    const paths = P({ akamai: { expectedMbps: 15 } });
-    const v = M.verdict(paths, [R('ggc', 15), R('fna', 15), R('akamai', 3, { confirmed: false }), R('cloudflare', 15), R('intl', 15)]);
-    assert.strictEqual(v.rows.find((r) => r.key === 'akamai').state, 'unconfirmed');
-    assert.notStrictEqual(v.overall, 'provider-low');
-  });
-  await check('a path with no test file yet is shown as not set, and does not spoil the verdict', () => {
-    const paths = P({ fna: { url: '' }, cloudflare: { expectedMbps: 15 }, intl: { expectedMbps: 15 } });
-    const v = M.verdict(paths, [R('ggc', 15), R('akamai', 15), R('cloudflare', 15), R('intl', 15)]);
+  await check('a path with no test file yet is shown as not set and named', () => {
+    const v = M.verdict(P({ fna: { url: '' } }), [R('ggc', 15), R('akamai', 15), R('cloudflare', 15), R('intl', 15)]);
     assert.strictEqual(v.rows.find((r) => r.key === 'fna').state, 'skipped');
-    assert.strictEqual(v.overall, 'provider-ok'); assert.ok(/FNA/.test(v.sentence));
-    assert.ok(M.validatePaths(paths).ok);
+    assert.strictEqual(v.overall, 'all'); assert.ok(/All 4 paths measured..*FNA/.test(v.sentence));
   });
-  await check('a failed download says so and is not counted as slow', () => {
+  await check('a failed download says which, and how many were measured', () => {
     const v = M.verdict(P(), [R('ggc', 15), { key: 'fna', ok: false, error: 'refused' }, R('akamai', 15), R('cloudflare', 15), R('intl', 15)]);
     assert.strictEqual(v.rows.find((r) => r.key === 'fna').state, 'failed');
-    assert.strictEqual(v.overall, 'unclear');
+    assert.strictEqual(v.overall, 'partial'); assert.strictEqual(v.sentence, '4 of 5 paths measured. Could not download: FNA.');
+    const none = M.verdict(P(), [{ key: 'ggc', ok: false }]);
+    assert.strictEqual(none.overall, 'none'); assert.ok(/No path could be measured/.test(none.sentence));
   });
   await check('router commands (RouterOS 7): PPPoE client and its own table, all tagged, password masked', () => {
     const s = M.routerScript({ version: 7, port: 'ether1', user: 'test@isp' }).map((l) => l.cmd);
@@ -102,22 +87,21 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     assert.ok(!M.cleanupScript(6).some((x) => /routing\/table/.test(x)));
   });
   await check('the text to send has every path and the verdict, and no password', () => {
-    const run = { at: '2026-11-16T10:00:00Z', mode: 'laptop', paths: P({ ggc: { expectedMbps: 15 } }), results: [R('ggc', 14.6), R('fna', 15), R('akamai', 15), R('cloudflare', 15), R('intl', 1.7)] };
+    const run = { at: '2026-11-16T10:00:00Z', mode: 'laptop', paths: P(), results: [R('ggc', 14.6), R('fna', 15), R('akamai', 15), R('cloudflare', 15), R('intl', 1.7)] };
     const t = M.reportText(run, 'en');
     ['GGC', 'FNA', 'Akamai', 'Cloudflare', 'International'].forEach((n) => assert.ok(t.includes(n), n));
-    assert.ok(t.includes('15')); assert.ok(!/password/i.test(t));
+    assert.ok(t.includes('15 Mb/s ✓')); assert.ok(t.includes('All 5 paths measured.')); assert.ok(!/password/i.test(t));
     assert.ok(M.reportText(run, 'ar').length > 20);
   });
 
   // ---------- storage ----------
   const S = require('../src/speedcheck');
-  S._use({ outages: async () => null }); // the status feeds are never read in tests (one check below fakes the feed reader)
   const fs = require('fs');
   await check('settings keep the test account encrypted and never return the password', () => {
     const r = S.setSettings({ accountUser: 'test@isp', accountPassword: 'Pp-s3cret', port: 'ether1', paths: P({ ggc: { expectedMbps: 15 } }) });
     assert.ok(r.ok, JSON.stringify(r.errors));
     const g = S.getSettings();
-    assert.strictEqual(g.hasAccount, true); assert.strictEqual(g.accountUser, 'test@isp'); assert.strictEqual(g.paths[0].expectedMbps, 15);
+    assert.strictEqual(g.hasAccount, true); assert.strictEqual(g.accountUser, 'test@isp'); assert.strictEqual(g.paths[0].expectedMbps, undefined);
     assert.ok(!JSON.stringify(g).includes('Pp-s3cret'));
     const file = require('path').join(process.env.TOWERDESK_DATA_DIR, 'speedcheck.json');
     assert.ok(!fs.readFileSync(file, 'utf8').includes('Pp-s3cret'));
@@ -166,22 +150,6 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
   await check('an address is matched against a router address list (single address or range)', () => {
     const list = [{ address: '10.20.0.0/16' }, { address: '185.60.216.35' }];
     assert.ok(S.inList('10.20.5.9', list)); assert.ok(S.inList('185.60.216.35', list)); assert.ok(!S.inList('8.8.8.8', list)); assert.ok(!S.inList('', list));
-  });
-  await check('outage check: only Iraq data centres and delivery parts count, and Downdetector links are given', async () => {
-    const real = require('../src/speedcheck');
-    real._use({ getJson: async (url) => {
-      if (/cloudflare/.test(url)) return { status: { indicator: 'minor', description: 'Partially Degraded Service' }, incidents: [], components: [{ name: 'Erbil, Iraq - (EBL)', status: 'under_maintenance' }, { name: 'Baghdad, Iraq - (BGW)', status: 'operational' }, { name: 'Arica, Chile - (ARI)', status: 'partial_outage' }] };
-      if (/akamai/.test(url)) return { status: { indicator: 'minor' }, incidents: [], components: [{ name: 'Content Delivery', status: 'operational' }, { name: 'Chat', status: 'major_outage' }] };
-      if (/google/.test(url)) return [{ end: '2026-01-01', external_desc: 'old' }];
-      throw new Error('unexpected ' + url);
-    } });
-    const o = await real.outages();
-    assert.strictEqual(o.cloudflare.state, 'issue'); assert.ok(/Erbil, Iraq under maintenance/.test(o.cloudflare.text)); assert.ok(!/Chile/.test(o.cloudflare.text));
-    assert.strictEqual(o.akamai.state, 'ok', 'Akamai chat being down is not a delivery problem');
-    assert.strictEqual(o.ggc.state, 'ok');
-    assert.strictEqual(o.fna.state, 'none'); assert.ok(o.fna.downdetector.includes('downdetector.com/status/facebook'));
-    real._use({ getJson: async () => { throw new Error('offline'); } });
-    assert.strictEqual((await real.outages()).akamai.state, 'unknown', 'offline is unknown, never a problem');
   });
   await check('backup test files: saved (up to 4), and tried in order when the main one fails', async () => {
     const bad = S.setSettings({ paths: P({ ggc: { backups: ['ftp://nope'] } }) });
@@ -328,7 +296,7 @@ const R = (key, mbps, extra) => Object.assign({ key, ok: true, mbps, confirmed: 
     clock = new Date(2026, 10, 17, 15, 3).getTime(); fail = true; S._use({ measure: async () => { throw new Error('PPPoE gone'); } });
     const e2 = await S.tick(); assert.ok(e2 && !e2.ok && /PPPoE gone/.test(e2.error));
     assert.strictEqual(S.history()[0].failed, true); assert.strictEqual(S.history()[1].scheduled, true); void before;
-    const d = S.day('2026-11-17'); assert.ok(d.runs.length >= 2); assert.ok(d.runs[0].at <= d.runs[d.runs.length - 1].at, 'oldest first');
+    const d = S.day('2026-11-17'); assert.ok(d.runs.length >= 2, 'day runs: ' + d.runs.length + ' of ' + S.history().length + ' newest ' + S.history()[0].at); assert.ok(d.runs[0].at <= d.runs[d.runs.length - 1].at, 'oldest first');
     S.setSchedule({ on: false }); assert.strictEqual(ended, 1, 'sleep allowed again'); assert.strictEqual(S.schedule().on, false);
     clock = new Date(2026, 10, 17, 16, 0).getTime(); assert.strictEqual(await S.tick(), null, 'stopped means stopped');
     S._use({ now: () => Date.now() });

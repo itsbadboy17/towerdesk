@@ -185,6 +185,14 @@
         if (left) left.parentNode.removeChild(left);
     }
 
+    // A page can bring its own Arabic words: TowerDesk.addArabic({ 'English': 'عربي' }). They are kept here until
+    // /i18n.js loads (it merges them), or merged straight away if it is already loaded.
+    window.TowerDesk.addArabic = function (dict) {
+        var x = window.TowerDesk.arExtra = window.TowerDesk.arExtra || {};
+        Object.keys(dict || {}).forEach(function (k) { x[k] = dict[k]; });
+        if (window.TowerDesk.i18n && window.TowerDesk.i18n.merge) window.TowerDesk.i18n.merge(dict);
+    };
+
     // Arabic interface text lives in /i18n.js and is fetched only when Arabic is chosen.
     function translate() {
         var i18n = window.TowerDesk.i18n;
