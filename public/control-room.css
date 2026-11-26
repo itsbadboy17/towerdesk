@@ -134,7 +134,7 @@ tbody tr:hover { background: var(--bg-hover); }
 /* Live device tiles on Monitoring: flatter, tighter */
 .live-grid { gap: 10px; }
 .live-card { border: 1px solid var(--border); padding: 10px 12px; }
-.live-card.offline { border-inline-start: 3px solid var(--danger); }
+.live-card.offline { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
 .live-stats dd { font-family: var(--cr-mono); font-variant-numeric: tabular-nums; }
 
 /* Overview status-board component rules (.cr-board, .cr-dot, .cr-filter, .cr-cols ...) live in overview.css. */
