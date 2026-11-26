@@ -114,6 +114,20 @@
             </div>
         </div>
 
+        <div class="card" id="health-card">
+            <div class="card-header"><h2>Power and temperature</h2><span class="card-actions">Limits for the warnings</span></div>
+            <div class="card-body">
+                <p class="muted">Devices that report it show their power supplies and temperature on Monitoring. Over a limit, or a power supply down, shows on the Overview and opens an alert. It must be seen twice in a row (about two minutes), and it clears when the reading is back to normal.</p>
+                <div class="form-row">
+                    <div class="form-group"><label for="hl-warn">Warning at (°C)</label><input id="hl-warn" type="number" inputmode="numeric" min="30" max="120" step="1" autocomplete="off"></div>
+                    <div class="form-group"><label for="hl-crit">Critical at (°C)</label><input id="hl-crit" type="number" inputmode="numeric" min="35" max="130" step="1" autocomplete="off"></div>
+                </div>
+                <label class="conn-check"><input type="checkbox" id="hl-psu"> Warn when a power supply is down</label>
+                <p class="muted" id="hl-defaults"></p>
+                <div class="form-actions"><button type="button" class="btn-primary" id="hl-save">Save</button><button type="button" class="btn-secondary" id="hl-reset">Use the defaults</button><span class="muted" id="hl-msg" role="status"></span></div>
+            </div>
+        </div>
+
         <div class="card" id="notify-card">
             <div class="card-header"><h2>Messages</h2><span class="card-actions">Telegram alerts · WhatsApp notices · needs internet</span></div>
             <div class="card-body" id="notify-body"><p class="muted">Loading…</p></div>
@@ -369,6 +383,53 @@
                     .then(function (r) { return r.json(); }).then(function (j) { box.checked = !!j.allowWrite; msg.textContent = j.allowWrite ? 'Writing is ON. Try it on a spare radio first.' : 'Writing is OFF. Setups are previews only.'; })
                     .catch(function () { msg.textContent = 'Could not save.'; });
             });
+        })();
+    </script>
+    <script>
+        // Power and temperature limits (src/routes-health.js, admin only).
+        (function () {
+            'use strict';
+            var $ = function (id) { return document.getElementById(id); };
+            if (!$('health-card')) return;
+            if (window.TowerDesk && window.TowerDesk.addArabic) window.TowerDesk.addArabic({
+                'Power and temperature': 'الطاقة والحرارة',
+                'Limits for the warnings': 'حدود التحذيرات',
+                'Devices that report it show their power supplies and temperature on Monitoring. Over a limit, or a power supply down, shows on the Overview and opens an alert. It must be seen twice in a row (about two minutes), and it clears when the reading is back to normal.': 'الأجهزة التي تُبلغ عنها تعرض مزوّدات الطاقة والحرارة في المراقبة. تجاوز الحد أو توقف مزوّد طاقة يظهر في النظرة العامة ويفتح تنبيهاً. يجب أن يُرى مرتين متتاليتين (حوالي دقيقتين)، ويزول عندما تعود القراءة طبيعية.',
+                'Warning at (°C)': 'تحذير عند (°C)',
+                'Critical at (°C)': 'حرِج عند (°C)',
+                'Warn when a power supply is down': 'نبّهني عندما يتوقف مزوّد طاقة',
+                'Use the defaults': 'استخدم القيم الافتراضية',
+                'Saved.': 'تم الحفظ.',
+                'Could not save.': 'تعذّر الحفظ.',
+                'Defaults:': 'القيم الافتراضية:',
+                'and': 'و',
+                'The critical limit must be at least 5 °C above the warning limit.': 'يجب أن يكون الحد الحرِج أعلى من حد التحذير بـ 5 °C على الأقل.',
+                'Use a temperature between 30 and 130 °C.': 'استخدم حرارة بين 30 و 130 °C.',
+                'The warning limit must be a number.': 'حد التحذير يجب أن يكون رقماً.',
+                'The critical limit must be a number.': 'الحد الحرِج يجب أن يكون رقماً.',
+                'A power supply is down or a device runs hot': 'مزوّد طاقة متوقف أو جهاز حرارته عالية'
+            });
+            function show(j) {
+                if (!j || !j.settings) return;
+                $('hl-warn').value = j.settings.tempWarn;
+                $('hl-crit').value = j.settings.tempCrit;
+                $('hl-psu').checked = j.settings.psuAlerts !== false;
+                if (j.defaults) $('hl-defaults').innerHTML = '<span>Defaults:</span> <bdi dir="ltr">' + j.defaults.tempWarn + ' °C</bdi> <span>and</span> <bdi dir="ltr">' + j.defaults.tempCrit + ' °C</bdi>';
+            }
+            function post(body) {
+                $('hl-msg').textContent = 'Saving…';
+                return fetch('/api/health/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (j.error) { $('hl-msg').textContent = j.error; return; }
+                        $('hl-msg').textContent = 'Saved.';
+                        return fetch('/api/health/settings').then(function (r) { return r.json(); }).then(show);
+                    })
+                    .catch(function () { $('hl-msg').textContent = 'Could not save.'; });
+            }
+            fetch('/api/health/settings').then(function (r) { return r.ok ? r.json() : null; }).then(show).catch(function () {});
+            $('hl-save').addEventListener('click', function () { post({ tempWarn: $('hl-warn').value, tempCrit: $('hl-crit').value, psuAlerts: $('hl-psu').checked }); });
+            $('hl-reset').addEventListener('click', function () { post({ reset: true }); });
         })();
     </script>
     <script src="/notify-settings.js"></script>

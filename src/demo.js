@@ -4,6 +4,7 @@
 
 const { pairLinks } = require('./links');
 const subscribers = require('./subscribers');
+const health = require('./health');
 
 const START = Date.now();
 
@@ -180,6 +181,20 @@ function build() {
   devices.forEach((d) => {
     if (PARENT[d.id]) d.parentId = PARENT[d.id];
     if (SITE[d.id]) d.location = SITE[d.id];
+  });
+  // Power supplies and temperature, as the real readers report them: the core router has its second
+  // PSU down, the OLT runs warm, the switch is fine; the airOS / Mimosa radios report a board temperature.
+  const DEMO_HEALTH = {
+    d1: { temps: [{ name: 'CPU', c: 58 }, { name: 'Board', c: 47 }], psus: [{ name: 'PSU 1', up: true }, { name: 'PSU 2', up: false }] },
+    sw1: { temps: [{ name: 'SW#1, Sensor#1', c: 41 }], psus: [{ name: 'Sw1, PS1', up: true }] },
+    olt1: { temps: [{ name: 'Board', c: 74 }], psus: [{ name: 'PSU 1', up: true }, { name: 'PSU 2', up: true }] }
+  };
+  const limits = health.settings();
+  devices.forEach((d) => {
+    const r = DEMO_HEALTH[d.id] || (d.online && d.metrics && d.metrics.radio ? health.fromAirosTemp(d.metrics.radio.temp) : null);
+    if (!r || !d.online) { d.health = null; return; }
+    r.at = START;
+    d.health = health.describe(r, health.step(health.step(null, r, limits), r, limits), limits); // seen twice: confirmed
   });
   pairLinks(devices);
   const online = devices.filter((d) => d.online === true).length;

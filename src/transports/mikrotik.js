@@ -155,11 +155,12 @@ class Session {
     sock.on('error', () => { this.closed = true; });
   }
 
-  // Run one command; rejects on trap or if the router doesn't answer in time.
-  run(words) {
+  // Run one command; rejects on trap or if the router doesn't answer in time. `timeout` (optional)
+  // is a shorter wait for one command; the session timeout is used otherwise.
+  run(words, timeout) {
     if (this.closed) return Promise.reject(new Error('Session closed'));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.close(); reject(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); }, this.timeout);
+      const timer = setTimeout(() => { this.close(); reject(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); }, timeout || this.timeout);
       this.api.run(words).then((r) => { clearTimeout(timer); resolve(r.replies); }, (e) => { clearTimeout(timer); reject(e); });
     });
   }
@@ -303,4 +304,15 @@ async function readNeighborTables(session) {
   return { neighbors, arp, hosts, gateway: gw ? gw.gateway : '', selfMacs: ifs.map((i) => i['mac-address']).filter(Boolean) };
 }
 
-module.exports = { test, Session, readSystem, readInterfaces, readWireless, readRegistration, readNeighborTables, parseRegistration, isAuthError, encodeSentence, parseSentences };
+// /system/health/print: temperatures, voltages and power supply states (parsed by src/health.js).
+// Returns the raw rows, or null when this router has no such menu. Read-only.
+async function readHealth(session, timeout) {
+  try {
+    return await session.run(['/system/health/print'], timeout);
+  } catch (e) {
+    if (session.closed) throw e; // a dropped connection is a real error
+    return null;
+  }
+}
+
+module.exports = { test, Session, readSystem, readInterfaces, readHealth, readWireless, readRegistration, readNeighborTables, parseRegistration, isAuthError, encodeSentence, parseSentences };

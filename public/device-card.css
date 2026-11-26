@@ -78,7 +78,7 @@
 .dt-what { color: var(--text-main); font-weight: 600; }
 .dt-fw { font-size: 0.78rem !important; color: var(--text-muted); }
 .dt-sub .role-chip { align-self: center; vertical-align: 0; }
-.dt-warn { margin: 0 0 12px; padding: 7px 10px; border-inline-start: 3px solid var(--warning); border-radius: 6px; background: var(--bg-subtle); color: var(--text-main); font-size: 0.86rem; overflow-wrap: anywhere; }
+.dt-warn { margin: 0 0 12px; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border)); border-radius: 6px; background: color-mix(in srgb, var(--warning) 7%, var(--bg-card)); color: var(--text-main); font-size: 0.86rem; overflow-wrap: anywhere; }
 .dt-warn > span:first-child { color: var(--warning); }
 
 /* "Open device page" is a button: no underline under it. */
@@ -107,8 +107,7 @@
 .if-pick-table tr.if-row { cursor: pointer; }
 .if-pick-table tr.if-row:hover td { background: var(--bg-hover); }
 .if-pick-table tr.if-row.on td { background: var(--accent-soft); }
-.if-pick-table tr.if-row.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-html[dir="rtl"] .if-pick-table tr.if-row.on td:first-child { box-shadow: inset -3px 0 0 var(--accent); }
+.if-pick-table tr.if-row.on td:first-child { font-weight: 700; color: var(--accent); }
 .if-pick { display: inline-flex; align-items: center; gap: 4px; min-block-size: 30px; padding: 2px 4px; border: 0; background: none; color: var(--text-main); font: inherit; cursor: pointer; text-align: start; }
 .if-pick[aria-pressed="true"] { font-weight: 700; }
 .if-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
@@ -130,3 +129,8 @@ html[dir="rtl"] .if-pick-table tr.if-row.on td:first-child { box-shadow: inset -
 
 /* Arabic (right to left): numbers with a unit still read left to right, as in the Live tiles. */
 html[dir="rtl"] .sys-v, html[dir="rtl"] .sys-up { direction: ltr; unicode-bidi: isolate; text-align: right; }
+/* Power supply / temperature concern on a Monitoring card (public/health-model.js). Text colour only. */
+.card-health { margin: 2px 0 6px; font-size: 0.8rem; font-weight: 600; line-height: 1.35; }
+.card-health .ch-item.warn { color: var(--warning); }
+.card-health .ch-item.bad { color: var(--danger); }
+.card-health .ch-sep { color: var(--text-muted); font-weight: 400; }

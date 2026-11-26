@@ -26,7 +26,7 @@ function config() {
   const c = load();
   const t = c.telegram || {};
   return {
-    telegram: { enabled: !!t.enabled, tokenEnc: t.tokenEnc || '', chatId: t.chatId || '', events: Object.assign({ down: true, recovered: true, latency: false }, t.events || {}) },
+    telegram: { enabled: !!t.enabled, tokenEnc: t.tokenEnc || '', chatId: t.chatId || '', events: Object.assign({ down: true, recovered: true, latency: false, health: true }, t.events || {}) },
     whatsapp: { countryCode: String((c.whatsapp && c.whatsapp.countryCode) || '964').replace(/\D/g, '').slice(0, 4) || '964' }
   };
 }
@@ -53,7 +53,7 @@ function setConfig(patch) {
     c.telegram.chatId = id;
   }
   if (patch.events && typeof patch.events === 'object') {
-    c.telegram.events = Object.assign({ down: true, recovered: true, latency: false }, c.telegram.events || {}, ['down', 'recovered', 'latency'].reduce((o, k) => { if (patch.events[k] !== undefined) o[k] = !!patch.events[k]; return o; }, {}));
+    c.telegram.events = Object.assign({ down: true, recovered: true, latency: false, health: true }, c.telegram.events || {}, ['down', 'recovered', 'latency', 'health'].reduce((o, k) => { if (patch.events[k] !== undefined) o[k] = !!patch.events[k]; return o; }, {}));
   }
   if (patch.enabled !== undefined) {
     if (patch.enabled && !(c.telegram.tokenEnc && c.telegram.chatId)) return { error: 'Save the bot token and the chat id first.' };
@@ -116,7 +116,8 @@ function wants(kind) { const c = config().telegram; return c.enabled && c.events
 
 function alertOpened(alert) {
   try {
-    const kind = alert.kind === 'offline' ? 'down' : 'latency';
+    // Power supply / temperature alerts (src/health.js) have their own switch; the text is the alert's own.
+    const kind = alert.kind === 'offline' ? 'down' : (alert.kind === 'psu' || alert.kind === 'temperature') ? 'health' : 'latency';
     if (!wants(kind) || !allowed(alert.deviceId + '|' + kind)) return;
     let text;
     if (kind === 'down') {

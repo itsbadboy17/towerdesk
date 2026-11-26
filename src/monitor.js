@@ -6,6 +6,7 @@ const devices = require('./devices');
 const alerts = require('./alerts');
 const metrics = require('./metrics');
 const history = require('./history');
+const health = require('./health');
 const { pairLinks } = require('./links');
 
 const INTERVAL_MS = Number(process.env.TOWERDESK_MONITOR_MS) || 10000;
@@ -108,6 +109,8 @@ async function applyResult(device, r, networkDown) {
       txBps = mx.interfaces.reduce((a, i) => a + (i.txBps || 0), 0);
     }
     if (mx && mx.cpu && typeof mx.cpu.now === 'number') cpu = mx.cpu.now;
+    // Power supplies / temperature: raise or clear their alerts (acts once per new reading).
+    if (mx && mx.health) { try { health.evaluate(device, mx.health, alerts); } catch (e) { /* never break monitoring */ } }
     if (mx && mx.stationCount != null) trackClients(device, mx.stationCount);
     if (mx && mx.stations) history.recordStations(device.id, mx.stations); // signal/CCQ per customer radio
     if (mx && mx.onus) history.recordStations(device.id, mx.onus.filter((o) => o.online)); // optical power per ONU (those with a MAC)
@@ -135,7 +138,7 @@ async function tick() {
     knownIds = ids;
     list.forEach((d) => knownNames.set(d.id, d.name));
     for (const id of state.keys()) {
-      if (!ids.has(id)) { state.delete(id); alerts.forgetDevice(id); metrics.forget(id); history.forget(id); }
+      if (!ids.has(id)) { state.delete(id); alerts.forgetDevice(id); metrics.forget(id); health.forget(id); history.forget(id); }
     }
     const results = await Promise.all(list.map(probe));
     // Devices are grouped by network (IPv4 /24). When a network has two or more devices and
@@ -226,6 +229,8 @@ function snapshot() {
       uptime24hPct: history.uptimePct(d.id, 24 * 3600 * 1000),
       history: samples.map((x) => x.ms),
       metrics: mx,
+      // Power supplies and temperature, judged against the owner's limits; null when it reports none.
+      health: health.view(d.id, mx && mx.health),
       lastTest: d.lastTest ? { ok: d.lastTest.ok, summary: d.lastTest.summary, error: d.lastTest.error, details: d.lastTest.details } : null
     };
   });

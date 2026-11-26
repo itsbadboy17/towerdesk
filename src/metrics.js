@@ -9,6 +9,7 @@ const tplink = require('./transports/tplink');
 const airos = require('./transports/airos');
 const mimosa = require('./transports/mimosa');
 const olt = require('./transports/olt');
+const health = require('./health');
 
 const BUSY_BACKOFF_MS = 60 * 1000;     // someone is using the router's web page
 const LOCKED_BACKOFF_MS = 30 * 60 * 1000;
@@ -206,6 +207,7 @@ async function pollAiros(device, s, now) {
   s.radio = st.radio || null;
   s.macs = st.macs || s.macs;
   s.model = st.model || s.model;
+  healthFromTemp(s, st.radio && st.radio.temp, now);
   // Point-to-multipoint AP: the connected-subscriber list. Point-to-point links report none.
   applyStations(s, st.stations, now);
 }
@@ -219,6 +221,7 @@ async function pollMimosa(device, s, now) {
   s.radio = st.radio;
   s.signal = st.radio.signal;
   s.model = st.model || s.model;
+  healthFromTemp(s, st.radio && st.radio.temp, now);
   // Mimosa reports a live throughput rate (Mbps), not byte counters, so push it straight into a
   // single "Link" series for the traffic chart.
   if (st.throughput !== undefined && st.throughput !== null) {
@@ -235,8 +238,52 @@ async function pollSnmp(device, s, now) {
   const ifaces = await snmp.readInterfaces({ host: opts.host, port: opts.port || 161, community: opts.community, version: device.method === 'snmp1' ? '1' : '2c' });
   applyCounters(s, ifaces, now);
   const conn = { host: opts.host, port: opts.port || 161, community: opts.community, version: device.method === 'snmp1' ? '1' : '2c' };
+  await healthSnmp(s, now, conn);
   if (isSwitch(device)) { await pollSwitchSnmp(device, s, now, conn); return; }
   await pollOnus(device, s, now, conn);
+}
+
+// ---- Power supplies and temperature (src/health.js). Heavier than a ping, so read about once a
+// minute; a device that reports nothing is asked again only every few minutes.
+// The first read waits a minute after the device is first read, so connecting stays as light as before.
+function healthDue(s, now) {
+  if (s.healthNext === undefined) s.healthNext = now + health.READ_EVERY_MS;
+  return now >= s.healthNext;
+}
+function setHealth(s, reading, now) {
+  s.healthNext = now + (reading ? health.READ_EVERY_MS : health.NONE_RETRY_MS);
+  s.health = reading ? Object.assign(reading, { at: now }) : null;
+}
+// Asked last, after everything else of the poll, and it never fails the poll: a router that does not
+// answer it (the connection times out) is not asked again for half an hour.
+async function healthMikrotik(s, now) {
+  if (!healthDue(s, now) || !s.session || s.session.closed) return;
+  try {
+    setHealth(s, health.parseMikrotikHealth(await mikrotik.readHealth(s.session, 3000)), now);
+  } catch (e) {
+    s.healthNext = now + 30 * 60 * 1000;
+  }
+}
+// airOS / Mimosa: the temperature comes with every status read; it is only taken once a minute so
+// "two readings in a row" means the same here as on the other devices.
+function healthFromTemp(s, temp, now) {
+  if (!healthDue(s, now)) return;
+  setHealth(s, health.fromAirosTemp(temp), now);
+}
+// SNMP: the first read tries every source; later reads only those that answered.
+async function healthSnmp(s, now, conn) {
+  if (!healthDue(s, now)) return;
+  s.healthNext = now + health.READ_EVERY_MS;
+  let raw;
+  try { raw = await snmp.readHealthTables(Object.assign({}, conn, { timeout: 3000 }), s.healthSources || undefined); } catch (e) { return; } // optional
+  const has = (o) => !!(o && Object.keys(o).length);
+  const found = [];
+  if (has(raw.mtxrGauges) || has(raw.mtxrScalars)) found.push('mtxr');
+  if (has(raw.ciscoTemps) || has(raw.ciscoSupplies)) found.push('cisco');
+  if (has(raw.entity)) found.push('entity');
+  const reading = health.parseSnmpHealth(raw);
+  s.healthSources = found.length ? found : null;
+  setHealth(s, reading, now);
 }
 
 // An OLT's ONU list (optical power, temperature). Walking it is heavy, so it runs once a minute
@@ -320,7 +367,7 @@ async function poll(device) {
     if (isTplink(device)) await pollTplink(device, s);
     else if (isAiros(device)) await pollAiros(device, s, now);
     else if (isMimosa(device)) await pollMimosa(device, s, now);
-    else if (device.method.startsWith('mikrotik')) await pollMikrotik(device, s, now);
+    else if (device.method.startsWith('mikrotik')) { await pollMikrotik(device, s, now); await healthMikrotik(s, now); }
     else await pollSnmp(device, s, now);
     s.error = null;
     s.lastPoll = new Date(now).toISOString();
@@ -411,6 +458,7 @@ function snapshot(device) {
     onuCount: s.onus ? s.onus.length : null,
     onuOnline: s.onus ? s.onus.filter((o) => o.online).length : null,
     oltLabel: s.oltLabel || null,
+    health: s.health || null,
     clients: s.clients ? s.clients.slice(0, 8) : null,
     clientCount: s.clients ? s.clients.length : null,
     lastPoll: s.lastPoll,

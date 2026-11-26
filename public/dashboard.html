@@ -60,6 +60,7 @@
 
     <script src="/impact-model.js"></script>
     <script src="/messages-model.js"></script>
+    <script src="/health-model.js"></script>
     <script src="/insights.js"></script>
     <script>
         (function () {
@@ -70,6 +71,8 @@
             var $ = function (id) { return document.getElementById(id); };
             var root = document.documentElement;
             var sas = { byMac: {}, data: null, at: 0 };
+            // Power supply / temperature words (health-model.js) in Arabic.
+            if (window.TowerDesk.healthModel && window.TowerDesk.addArabic) window.TowerDesk.addArabic(window.TowerDesk.healthModel.AR);
 
             function known(d) { return !d.unreachable && d.online !== null && d.online !== undefined; }
             function upOf(list) { return list.filter(function (d) { return d.online === true && !d.unreachable; }).length; }
@@ -108,11 +111,13 @@
                 items.forEach(function (it) { if (it.id && !why[it.id]) why[it.id] = it; });
                 return devices.map(function (d) {
                     var it = why[d.id], mx = d.metrics || {}, r = mx.radio || {};
-                    var st = d.maintenance ? 'maint' : !known(d) ? 'unknown' : d.online === false ? 'down' : it ? (it.sev === 'critical' ? 'down' : 'warn') : 'ok';
+                    var st = d.maintenance ? 'maint' : !known(d) ? 'unknown' : d.online === false ? 'down' : it ? (it.sev === 'critical' && !it.health ? 'down' : 'warn') : 'ok';
                     var sig = r.signal != null ? Number(r.signal) : (mx.signal != null ? Number(mx.signal) : null);
                     var cust = mx.onuCount != null ? ((mx.onuOnline != null ? mx.onuOnline : '?') + '/' + mx.onuCount) : (mx.stationCount != null ? mx.stationCount : (mx.clientCount != null ? mx.clientCount : null));
                     return {
                         d: d, it: it, st: st, rank: RANK[st], cust: cust,
+                        // Power supply / temperature concerns of this device (all of them, not only the first).
+                        hl: items.filter(function (i) { return i.id === d.id && i.health; }),
                         sig: sig == null || isNaN(sig) ? null : Math.round(sig),
                         // What sits behind it (devices and customers), from the link diagram. Only for rows that need it.
                         imp: (st === 'down' || st === 'warn') && IM ? IM.impact(devices, d.id) : null,
@@ -150,7 +155,10 @@
                     var since = sinceText(d.since);
                     return parts.map(function (t) { return span(t, 'down'); }).join(' · ') + ' · ' + span('offline' + (since ? ' ' + since : ''), 'down');
                 }
-                if (x.st === 'warn') return parts.concat([rounded(x.it.why)]).map(function (t) { return span(t, cls); }).join(' · ');
+                if (x.st === 'warn') {
+                    var hl = (x.hl || []).map(function (h) { return '<span class="cr-why ' + (h.sev === 'critical' ? 'down' : 'warn') + '">' + h.whyHtml + '</span>'; });
+                    return parts.map(function (t) { return span(t, cls); }).concat(x.it.health ? [] : [span(rounded(x.it.why), cls)], hl).join(' · ');
+                }
                 if (x.st === 'unknown') return '<span>not checked yet</span>';
                 if (x.st === 'maint') return '<span>' + esc(x.it ? x.it.why : 'In maintenance') + '</span>';
                 var label = [ROLE[d.role], TYPE[d.type], d.location].filter(Boolean).join(' · ');

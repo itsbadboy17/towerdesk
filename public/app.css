@@ -491,11 +491,9 @@ tr.row-click:hover td, tr.row-click:focus-visible td { background: var(--bg-hove
 .link-mid .bh-state.offline { color: var(--danger); }
 .link-mid .bh-state.unknown { color: var(--text-muted); }
 .link-beam { position: relative; height: 4px; margin: 10px 0 12px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; }
-.link-beam span { position: absolute; inset: 0; width: 40%; border-radius: 4px; background: var(--accent); animation: link-beam 1.8s ease-in-out infinite alternate; }
+.link-beam span { position: absolute; inset: 0; width: 100%; border-radius: 4px; background: var(--accent); }
 .link-beam.offline { background: var(--danger); opacity: 0.5; }
 .link-beam.offline span, .link-beam.unknown span { display: none; }
-@keyframes link-beam { from { transform: translateX(0); } to { transform: translateX(150%); } }
-@media (prefers-reduced-motion: reduce) { .link-beam span { animation: none; width: 100%; } }
 .link-total { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .link-facts { margin-top: 8px; font-size: 0.82rem; overflow-wrap: anywhere; }
 @media (max-width: 720px) {

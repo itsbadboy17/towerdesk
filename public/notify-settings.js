@@ -23,7 +23,7 @@
             '<form id="nt-form" autocomplete="off"><div class="form-row">' +
             '<div class="form-group"><label for="nt-token">Bot token</label><input type="password" id="nt-token" autocomplete="new-password" placeholder="' + (t.hasToken ? 'Saved. Paste a new one to replace it.' : '123456789:AA…') + '"></div>' +
             '<div class="form-group"><label for="nt-chat">Chat id</label><input type="text" id="nt-chat" value="' + esc(t.chatId) + '" placeholder="-1001234567890"></div></div>' +
-            '<div class="nt-events">' + chk('nt-down', 'A device stops answering', t.events.down) + chk('nt-rec', 'A device comes back', t.events.recovered) + chk('nt-lat', 'Slow connection (can be noisy)', t.events.latency) + '</div>' +
+            '<div class="nt-events">' + chk('nt-down', 'A device stops answering', t.events.down) + chk('nt-rec', 'A device comes back', t.events.recovered) + chk('nt-lat', 'Slow connection (can be noisy)', t.events.latency) + chk('nt-health', 'A power supply is down or a device runs hot', t.events.health !== false) + '</div>' +
             '<div class="form-row"><div class="form-group"><label for="nt-cc">Phone country code for WhatsApp</label><input type="text" id="nt-cc" value="' + esc(cfg.whatsapp.countryCode) + '" maxlength="4" inputmode="numeric"><span class="muted">964 for Iraq. Turns 0770… into 964770…</span></div></div>' +
             chk('nt-on', 'Send Telegram messages', t.enabled) +
             '<div class="form-actions"><button type="submit" class="btn-primary">Save</button><button type="button" class="btn-secondary" id="nt-test"' + (t.hasToken ? '' : ' disabled') + '>Send a test message</button>' +
@@ -38,7 +38,7 @@
     }
     root.addEventListener('submit', function (e) {
         e.preventDefault();
-        var body = { chatId: document.getElementById('nt-chat').value.trim(), countryCode: document.getElementById('nt-cc').value.trim(), events: { down: document.getElementById('nt-down').checked, recovered: document.getElementById('nt-rec').checked, latency: document.getElementById('nt-lat').checked } };
+        var body = { chatId: document.getElementById('nt-chat').value.trim(), countryCode: document.getElementById('nt-cc').value.trim(), events: { down: document.getElementById('nt-down').checked, recovered: document.getElementById('nt-rec').checked, latency: document.getElementById('nt-lat').checked, health: document.getElementById('nt-health').checked } };
         var tok = document.getElementById('nt-token').value.trim();
         if (tok) body.token = tok;
         say('Saving…');

@@ -67,7 +67,7 @@
     .kpi-grid.ov-strip, .kpi-grid.ov-strip:has(> :nth-child(5):last-child) { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .kpi-grid.ov-strip .kpi-card { flex: 1 1 30%; min-width: 0; padding: 6px 10px; border-bottom: 0; box-shadow: none; }
     .kpi-grid.ov-strip .kpi-head { margin-bottom: 0; }
-    .kpi-grid.ov-strip .kpi-label { font-size: 0.68rem; }
+    .kpi-grid.ov-strip .kpi-label { font-size: 0.72rem; }
     .kpi-grid.ov-strip .kpi-value { font-size: 1.05rem; margin-bottom: 0; }
     .kpi-grid.ov-strip .kpi-change { font-size: 0.7rem; }
 }

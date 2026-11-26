@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "public/dashboard.html"
+        ],
+        "createdAt": "2026-11-26T17:31:43.467Z",
+        "reason": "Claude: only finding is .cr-filter, a segmented control whose buttons fill the frame with their own 4px 10px padding (overview.css:40)"
+      }
+    ]
+  }
+}

@@ -105,6 +105,23 @@ function evaluate(device, { online, downStreak, recentLatencies }) {
   }
 }
 
+// A condition another module judges (power supplies, temperature: src/health.js). Opens the alert,
+// or changes its severity when it got worse or better; the message is only rewritten with a change
+// of severity, so a temperature moving by a degree does not rewrite the file every minute.
+function setCondition(device, kind, severity, message) {
+  const a = findOpen(device.id, kind);
+  if (!a) return open(device, kind, severity, message);
+  if (a.severity === severity) return a;
+  const worse = severity === 'critical';
+  a.severity = severity;
+  a.message = message;
+  if (worse) a.acknowledgedAt = null; // it got worse: worth a fresh look
+  save();
+  if (worse) { try { require('./notify').alertOpened(a); } catch (e) { /* messages never block monitoring */ } }
+  return a;
+}
+function clearCondition(deviceId, kind, note) { return resolve(deviceId, kind, note); }
+
 // Device removed from TowerDesk: close its alerts.
 function forgetDevice(deviceId) {
   let changed = false;
@@ -148,4 +165,4 @@ function summary() {
   };
 }
 
-module.exports = { evaluate, networkUnreachable, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };
+module.exports = { evaluate, networkUnreachable, setCondition, clearCondition, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };

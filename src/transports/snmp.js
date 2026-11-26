@@ -191,4 +191,50 @@ async function readSwitchPorts({ host, port = 161, community = 'public', version
   }
 }
 
-module.exports = { test, readInterfaces, readNeighborTables, readSwitchPorts, vendorFromObjectId };
+// Power supplies and temperatures (parsed by src/health.js). `which` limits the reads to the sources
+// that answered before ('mtxr', 'cisco', 'entity'); everything is best effort, so a device without a
+// table simply gives an empty one. Read-only.
+//  - MIKROTIK-MIB mtxrHealth: scalars 1.3.6.1.4.1.14988.1.1.3.<n>.0 and mtxrGaugeTable (.3.100)
+//  - CISCO-ENVMON-MIB: ciscoEnvMonTemperatureStatusTable (.9.9.13.1.3), ciscoEnvMonSupplyStatusTable (.9.9.13.1.5)
+//  - ENTITY-SENSOR-MIB entPhySensorTable (1.3.6.1.2.1.99.1.1), names from ENTITY-MIB entPhysicalName
+async function readHealthTables({ host, port = 161, community = 'public', version = '2c', timeout = 4000 }, which) {
+  const want = (k) => !which || which.indexOf(k) >= 0;
+  const session = snmp.createSession(host, community || 'public', {
+    port, version: version === '1' ? snmp.Version1 : snmp.Version2c, timeout, retries: 0
+  });
+  session.on('error', () => {});
+  const tc = (oid, cols) => tableColumns(session, oid, cols).catch(() => ({}));
+  const getMany = (oids) => new Promise((resolve) => session.get(oids, (err, vbs) => {
+    if (err || !vbs) return resolve([]);
+    resolve(vbs.map((vb) => (snmp.isVarbindError(vb) ? undefined : vb.value)));
+  }));
+  const MT = '1.3.6.1.4.1.14988.1.1.3';
+  try {
+    const out = { mtxrGauges: {}, mtxrScalars: {}, ciscoTemps: {}, ciscoSupplies: {}, entity: {}, entityNames: {} };
+    if (want('mtxr')) {
+      out.mtxrGauges = await tc(MT + '.100', [2, 3, 4]);
+      if (!Object.keys(out.mtxrGauges).length) {
+        const nums = [5, 6, 7, 10, 11, 15, 16];
+        const vals = await getMany(nums.map((n) => MT + '.' + n + '.0'));
+        nums.forEach((n, i) => { if (vals[i] !== undefined && vals[i] !== null) out.mtxrScalars[n] = vals[i]; });
+      }
+    }
+    if (want('cisco')) {
+      out.ciscoTemps = await tc('1.3.6.1.4.1.9.9.13.1.3', [2, 3, 6]);
+      out.ciscoSupplies = await tc('1.3.6.1.4.1.9.9.13.1.5', [2, 3]);
+    }
+    if (want('entity')) {
+      out.entity = await tc('1.3.6.1.2.1.99.1.1', [1, 2, 3, 4, 5]);
+      const idx = Object.keys(out.entity).filter((i) => Number(out.entity[i][1]) === 8).slice(0, 24);
+      if (idx.length) {
+        const names = await getMany(idx.map((i) => '1.3.6.1.2.1.47.1.1.1.1.7.' + i));
+        idx.forEach((i, k) => { if (names[k] !== undefined) out.entityNames[i] = names[k]; });
+      }
+    }
+    return out;
+  } finally {
+    session.close();
+  }
+}
+
+module.exports = { test, readInterfaces, readNeighborTables, readSwitchPorts, readHealthTables, vendorFromObjectId };

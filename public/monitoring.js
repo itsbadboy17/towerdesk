@@ -9,6 +9,14 @@
     var selectedProvider = (function () { try { return localStorage.getItem('td-provider') || 'all'; } catch (e) { return 'all'; } })();
     var $ = function (id) { return document.getElementById(id); };
     var I = window.TowerDesk.insights;
+    // Power supplies and temperature (health-model.js): the card readings and the main concerns.
+    var HM = window.TowerDesk.healthModel;
+    if (HM && window.TowerDesk.addArabic) window.TowerDesk.addArabic(HM.AR);
+    // The concerns of one device as a short line on its card (only while it answers).
+    function healthLine(d) {
+        var hc = HM && d.online === true ? HM.concerns(d.health) : [];
+        return hc.length ? '<p class="card-health">' + hc.map(function (c) { return '<span class="ch-item ' + (c.sev === 'critical' ? 'bad' : 'warn') + '">' + c.html + '</span>'; }).join('<span class="ch-sep" aria-hidden="true"> · </span>') + '</p>' : '';
+    }
     var lastOk = 0;
     var openOnLoad = (/[?&]open=([^&]+)/.exec(location.search) || [])[1];
     if (openOnLoad) openOnLoad = decodeURIComponent(openOnLoad);
@@ -1155,6 +1163,7 @@
                 '<span class="status-badge ' + cs.badge + '" title="' + esc(cs.hint) + '">● ' + esc(cs.label) + '</span>' +
             '</header>' +
             sparkline(d.history) +
+            healthLine(d) +
             '<dl class="live-stats">' + statline + '</dl>' +
             '<div class="card-more"><span>Open details</span><i>›</i></div>' +
             '</article>';
@@ -1257,6 +1266,7 @@
                 mid +
                 bhEnd('monitoring', d.name, roles.near + ' · ' + (det.model || TYPE_LABELS[d.type] || d.type), d.ip) +
             '</div>' +
+            healthLine(d) +
             '<dl class="bh-stats">' + strip + '</dl>' +
             '<div class="card-more"><span>Open details</span><i>›</i></div>' +
             '</article>';
@@ -1281,7 +1291,10 @@
         if (has(r.freq)) t.push(['Frequency', r.freq]);
         if (has(r.chanbw)) t.push(['Channel', r.chanbw + ' MHz']);
         if (has(r.txpower)) t.push(['Tx power', dbm(r.txpower)]);
-        if (has(r.temp)) t.push(['Temp', r.temp + ' °C']);
+        var ht = HM ? HM.tiles(d.health) : [];
+        if (has(r.temp) && !ht.some(function (x) { return x.key === 'temperature'; })) t.push(['Temp', r.temp + ' °C']);
+        // [label, text, number, load?, html, tone, title]: power supplies and temperature, only when reported.
+        ht.forEach(function (x) { t.push([x.label, x.text, null, false, x.html, x.tone, x.title]); });
         if (has(r.distance)) t.push(['Distance', r.distance + ' km']);
         if (has(r.availability)) t.push(['Availability', r.availability + '%']);
         if (has(r.remoteName)) t.push(['Remote end', r.remoteName]);
@@ -1302,9 +1315,10 @@
             if (x[3]) return loadTone(n);
             return '';
         };
-        var tile = function (x) { return '<div class="stat-tile"><div class="k">' + esc(x[0]) + '</div><div class="v ' + tone(x) + '">' + esc(x[1]) + '</div></div>'; };
+        var toneOf = function (x) { return x[5] !== undefined ? x[5] : tone(x); };
+        var tile = function (x) { return '<div class="stat-tile"' + (x[6] ? ' title="' + esc(x[6]) + '"' : '') + '><div class="k">' + esc(x[0]) + '</div><div class="v ' + toneOf(x) + '">' + (x[4] || esc(x[1])) + '</div></div>'; };
         // One grid, no fold: the most important readings first, then the rest.
-        var KEY = ['Signal', 'SNR', 'Clients', 'ONUs online', '↓ Download', '↑ Upload', 'Latency', 'CPU', 'RAM'];
+        var KEY = ['Signal', 'SNR', 'Clients', 'ONUs online', '↓ Download', '↑ Upload', 'Latency', 'CPU', 'RAM', 'Power', 'Temperature'];
         var key = KEY.map(function (k) { return t.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean);
         var rest = t.filter(function (x) { return key.indexOf(x) < 0; });
         return '<div class="stat-grid key stat-all">' + key.concat(rest).map(tile).join('') + '</div>';
@@ -1727,7 +1741,7 @@
         $('attention-count').textContent = items.length ? items.length + (items.length === 1 ? ' item' : ' items') : '';
         setHtml($('attention-list'), items.length
             ? items.slice(0, ATT_MAX).map(function (it) {
-                return '<li class="' + it.sev + '"><a class="att-link" href="/monitoring?open=' + encodeURIComponent(it.id) + (DEMO ? '&demo=1' : '') + '" data-id="' + esc(it.id) + '"><span class="att-dot" aria-hidden="true"></span><span class="att-what">' + esc(it.what) + '</span><span class="att-why">' + esc(it.why) + '</span></a></li>';
+                return '<li class="' + it.sev + '"><a class="att-link" href="/monitoring?open=' + encodeURIComponent(it.id) + (DEMO ? '&demo=1' : '') + '" data-id="' + esc(it.id) + '"><span class="att-dot" aria-hidden="true"></span><span class="att-what">' + esc(it.what) + '</span><span class="att-why">' + (it.whyHtml || esc(it.why)) + '</span></a></li>';
             }).join('') + (items.length > ATT_MAX ? '<li class="att-ok">and ' + (items.length - ATT_MAX) + ' more</li>' : '')
             : '<li class="att-ok">Nothing needs attention — every reachable device, link and customer radio looks fine.</li>');
     }
