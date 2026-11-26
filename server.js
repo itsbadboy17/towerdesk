@@ -591,6 +591,8 @@ app.get('/api/speedcheck', async (req, res) => {
 app.get('/api/speedcheck/day', (req, res) => res.json(speedcheck.day(req.query.date)));
 app.post('/api/speedcheck/schedule', (req, res) => { const r = speedcheck.setSchedule(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
 speedcheck.startScheduler();
+// Is it down? Reachability of the services customers use (YouTube, Play, Meta, TikTok…), on request only.
+require('./src/routes-servicecheck')(app);
 app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
 app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
 app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });

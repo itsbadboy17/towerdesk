@@ -124,6 +124,7 @@
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>',
         menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        pulse: '<circle cx="12" cy="12" r="9"/><path d="M6.5 12h2.5l1.5-3.5 3 7 1.5-3.5h2.5"/>',
         speed: '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.2"/>',
         search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
         topology: '<rect x="9" y="2.5" width="6" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.2"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.2"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/>'
@@ -131,7 +132,7 @@
     var NAV_ICON = {
         '/': 'overview', '/monitoring': 'monitoring', '/topology': 'topology', '/map': 'map', '/alerts': 'alerts',
         '/remote': 'remote', '/add-device': 'add', '/sas': 'users', '/plans': 'plans',
-        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/speedcheck': 'speed'
+        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/speedcheck': 'speed', '/servicecheck': 'pulse'
     };
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.icon = function (name) { return ICONS[name] ? svgIcon(ICONS[name]) : ''; };
@@ -164,7 +165,7 @@
     // built here from one list, so a new page is added in one place. Old pages that are no longer in the menu
     // (map, remote, plans, vouchers, billing, invoices, tickets) stay reachable by their address.
     var NAV = [
-        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device']] },
+        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/servicecheck', 'Is it down?'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device']] },
         { title: 'Customers', links: [['/sas', 'SAS'], ['/finance', 'Finance']] }
     ];
     function renderFrame() {
