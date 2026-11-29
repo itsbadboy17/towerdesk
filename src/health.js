@@ -8,7 +8,7 @@
 // A device that reports nothing gets nothing (no "0 PSUs").
 const fs = require('fs');
 const path = require('path');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'health.json');
 // Why these limits: RouterBOARDs and airOS radios are rated for about -40..+70 °C around the box,
@@ -47,10 +47,7 @@ function setSettings(patch) {
   if (patch.tempCrit !== undefined && !Number.isFinite(Number(patch.tempCrit))) return { error: 'The critical limit must be a number.' };
   if (next.tempWarn < 30 || next.tempWarn > 120 || next.tempCrit < 30 || next.tempCrit > 130) return { error: 'Use a temperature between 30 and 130 °C.' };
   if (next.tempCrit < next.tempWarn + 5) return { error: 'The critical limit must be at least 5 °C above the warning limit.' };
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, next);
   cache = next; cacheAt = Date.now();
   return { ok: true, settings: settings() };
 }

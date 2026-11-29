@@ -12,7 +12,7 @@ const https = require('https');
 const dns = require('dns').promises;
 const { execFile } = require('child_process');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 const model = require('../public/speedcheck-model.js');
 
 const FILE = path.join(dataDir(), 'speedcheck.json');
@@ -21,7 +21,7 @@ const ACCOUNT_USER_RE = /^[A-Za-z0-9._@+:-]{1,64}$/;
 
 // ---------------- settings and history ----------------
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
-function save(v) { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const t = FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(v, null, 2), { mode: 0o600 }); fs.renameSync(t, FILE); }
+function save(v) { writeJson(FILE, v); }
 
 // Saved paths over the defaults: a default the owner never changed keeps following the shipped value.
 function pathsOf(v) {

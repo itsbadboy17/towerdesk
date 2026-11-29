@@ -13,7 +13,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'ai.json');
 const MODEL = 'claude-opus-5-5';
@@ -31,10 +31,7 @@ function setConfig(input) {
   const next = {};
   if (key) next.key = storage.encrypt(key);
   else if (cur.key && !(input && input.clearKey)) next.key = cur.key;
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, next);
   return getConfig();
 }
 function savedKey() { const c = load(); try { return c.key ? storage.decrypt(c.key) : ''; } catch (e) { return ''; } }

@@ -870,7 +870,8 @@ app.post('/api/update/check', async (req, res) => {
 });
 app.post('/api/update/install', async (req, res) => {
   try {
-    const url = (req.body && req.body.downloadUrl) || '';
+    const url = updater.foundUrl(); // never an address sent by the page
+    if (!url) return res.json({ error: 'Check for updates first.' });
     const marker = await updater.stage(url);
     res.json({ staged: true, version: marker.version });
   } catch (e) { res.json({ error: e.message }); }

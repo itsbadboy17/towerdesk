@@ -4,7 +4,7 @@
 // link diagram ("gets its internet from"); the owner decides.
 const fs = require('fs');
 const path = require('path');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const { portKey } = require('../public/topo-model');
 const FILE = path.join(dataDir(), 'neighbors.json');
@@ -369,18 +369,14 @@ function settings() { try { const v = JSON.parse(fs.readFileSync(SETTINGS_FILE, 
 function setSettings(s) {
   const cur = settings();
   if (s && typeof s.autoConnect === 'boolean') cur.autoConnect = s.autoConnect;
-  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(cur));
+  writeJson(SETTINGS_FILE, cur, true);
   return cur;
 }
 
 // ---------------- store (data/neighbors.json) ----------------
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
 function save(all) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(all));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, all, true);
 }
 function observations() { const all = load(); return Object.keys(all).map((id) => Object.assign({ deviceId: id }, all[id])); }
 function put(deviceId, obs) { const all = load(); all[deviceId] = Object.assign({ at: new Date().toISOString() }, obs); save(all); }

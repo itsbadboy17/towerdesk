@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const AUTH_FILE = path.join(dataDir(), 'auth.json');
 const COOKIE = 'td_session';
@@ -16,16 +16,17 @@ const sessions = new Map(); // token -> { user, role, expires }
 const ROLES = ['admin', 'tech', 'viewer'];
 const failures = new Map(); // client key -> { count, until }
 
+// No file means no accounts yet (first run). A file that cannot be read throws: treating it as "no accounts" would
+// switch the login off for everyone, so the caller must stay locked instead.
 function loadUsers() {
-  try {
-    return JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')).users || {};
-  } catch (e) {
-    return {};
-  }
+  let text;
+  try { text = fs.readFileSync(AUTH_FILE, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  const v = JSON.parse(text);
+  if (!v || typeof v !== 'object' || (v.users && typeof v.users !== 'object')) throw new Error('auth.json is not an accounts file');
+  return v.users || {};
 }
 function saveUsers(users) {
-  fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true });
-  fs.writeFileSync(AUTH_FILE, JSON.stringify({ users }, null, 2), { mode: 0o600 });
+  writeJson(AUTH_FILE, { users });
 }
 // Accounts made before roles existed are admins.
 function roleOf(username) {
@@ -195,19 +196,26 @@ const PUBLIC = new Set(['/login', '/api/login', '/app.css', '/app.js', '/login.j
 // Auth is enforced once a password has been set (npm run set-password),
 // unless TOWERDESK_AUTH=off is set for local automated testing.
 function middleware(req, res, next) {
-  if (process.env.TOWERDESK_AUTH === 'off' || !isConfigured()) return next();
-  if (PUBLIC.has(req.path)) return next();
+  if (process.env.TOWERDESK_AUTH === 'off') return next();
+  let configured;
+  try { configured = isConfigured(); } catch (e) {
+    return res.status(503).type('text').send('TowerDesk is locked: its staff accounts file (data/auth.json) is damaged. On the PC that runs TowerDesk, put back auth.json from a backup, or delete data/auth.json to set up the accounts again.');
+  }
+  if (!configured) return next();
+  // The web server matches /API/users like /api/users, so the rules must too.
+  const p = req.path.toLowerCase();
+  if (PUBLIC.has(p)) return next();
   const s = getSession(req);
   if (s) {
     req.user = s.user;
     req.role = roleOf(s.user) || s.role || 'admin';
-    if (!canAccess(req.role, req.method, req.path)) {
-      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'Your account is not allowed to do this.' });
+    if (!canAccess(req.role, req.method, p)) {
+      if (p.startsWith('/api/')) return res.status(403).json({ error: 'Your account is not allowed to do this.' });
       return res.redirect('/');
     }
     return next();
   }
-  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Login required' });
+  if (p.startsWith('/api/')) return res.status(401).json({ error: 'Login required' });
   const nextUrl = req.originalUrl && req.originalUrl !== '/' ? '?next=' + encodeURIComponent(req.originalUrl) : '';
   return res.redirect('/login' + nextUrl);
 }

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const cp = require('child_process');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'lab.json');
 const ROOT = path.join(__dirname, '..');
@@ -35,8 +35,7 @@ function setConfig(patch) {
     next.port = p;
   }
   if (patch.mockSas !== undefined) next.mockSas = !!patch.mockSas;
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify({ dataDir: next.dataDir, port: next.port, mockSas: next.mockSas, mockSasPort: next.mockSasPort }, null, 2));
+  writeJson(FILE, { dataDir: next.dataDir, port: next.port, mockSas: next.mockSas, mockSasPort: next.mockSasPort });
   return { ok: true, config: config() };
 }
 

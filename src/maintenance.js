@@ -3,17 +3,14 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'maintenance.json');
 const MAX_HOURS = 72;
 
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function save(list) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, list);
 }
 function siteKey(s) { return String(s || '').trim().toLowerCase(); }
 

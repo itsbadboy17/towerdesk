@@ -43,5 +43,36 @@ check('an account made before roles existed is an admin', () => {
 });
 check('deleting an account removes it', () => { assert.ok(auth.removeUser('view1', 'owner').ok); assert.ok(!auth.listUsers().some((u) => u.username === 'view1')); });
 
+// Run a request through the real login check: returns 'next' when it is let through, else the status code.
+function through(p, method, cookie) {
+  let out = 'next';
+  const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json() { out = this.statusCode; return this; }, type() { return this; }, send() { out = this.statusCode; return this; }, redirect() { out = 302; }, setHeader() {} };
+  auth.middleware({ path: p, method: method || 'GET', originalUrl: p, headers: { cookie: cookie || '' }, socket: { remoteAddress: '192.168.1.9' } }, res, () => {});
+  return out;
+}
+function signIn(user, pass) {
+  let cookie = '';
+  auth.login({ body: { username: user, password: pass }, headers: {}, socket: { remoteAddress: '192.168.1.9' } }, { setHeader(k, v) { cookie = String(v).split(';')[0]; }, status() { return this; }, json() { return this; } });
+  return cookie;
+}
+check('a technician cannot reach admin addresses by changing the letter case', () => {
+  const c = signIn('tech1', 'yetanotherpass');
+  assert.ok(c, 'signed in');
+  assert.strictEqual(through('/api/users', 'POST', c), 403);
+  assert.strictEqual(through('/API/users', 'POST', c), 403);
+  assert.strictEqual(through('/Api/Update/install', 'POST', c), 403);
+  assert.strictEqual(through('/api/devices', 'GET', c), 'next');
+});
+check('a damaged accounts file locks TowerDesk instead of switching the login off', () => {
+  const file = path.join(process.env.TOWERDESK_DATA_DIR, 'auth.json');
+  const good = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, good.slice(0, 20)); // a power cut in the middle of a save
+  try {
+    assert.strictEqual(through('/api/credentials'), 503);
+    assert.throws(() => auth.isConfigured());
+  } finally { fs.writeFileSync(file, good); }
+  assert.strictEqual(through('/api/credentials'), 401, 'back to normal: login required');
+});
+
 if (fails) { console.log('\n' + fails + ' staff test(s) failed'); process.exit(1); }
 console.log('Staff tests passed.');

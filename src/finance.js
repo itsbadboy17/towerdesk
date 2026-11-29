@@ -2,17 +2,14 @@
 // costs, and one snapshot per day so the trend can be drawn. Nothing here talks to a device or to SAS.
 const fs = require('fs');
 const path = require('path');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'finance.json');
 const KEEP_DAYS = 400;
 
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
 function save(v) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, v);
 }
 
 function config() {

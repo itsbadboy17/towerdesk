@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 const storage = require('./storage');
 const impactModel = require('../public/impact-model.js');
 const msg = require('../public/messages-model.js');
@@ -17,10 +17,7 @@ const PER_HOUR = 30;                      // and never more than this many an ho
 
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
 function save(c) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(c, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, c);
 }
 function config() {
   const c = load();

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'credentials.json');
 
@@ -20,10 +20,7 @@ function load() {
 }
 
 function save(vault) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(vault, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, vault);
 }
 
 // What the browser sees: labels and usernames only, never the secret.

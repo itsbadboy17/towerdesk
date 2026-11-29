@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'devices.json');
 const TYPES = ['mikrotik', 'cisco', 'switch', 'ubnt', 'mimosa', 'tplink', 'onu', 'olt', 'other'];
@@ -18,10 +18,7 @@ function load() {
 }
 
 function save(list) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, list);
 }
 
 function publicView(d) {

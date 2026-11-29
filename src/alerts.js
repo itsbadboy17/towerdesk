@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'alerts.json');
 const KEEP_RESOLVED = 200;
@@ -28,10 +28,7 @@ function save() {
   const open = list.filter((a) => !a.resolvedAt);
   const resolved = list.filter((a) => a.resolvedAt).slice(0, KEEP_RESOLVED);
   alerts = open.concat(resolved).sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(alerts, null, 2));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, alerts);
 }
 
 function findOpen(deviceId, kind) {

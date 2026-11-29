@@ -7,14 +7,14 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const dns = require('dns');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 const model = require('../public/servicecheck-model.js');
 
 const FILE = () => path.join(dataDir(), 'servicecheck.json');
 
 // ---------------- settings and history ----------------
 function load() { try { const v = JSON.parse(fs.readFileSync(FILE(), 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
-function save(v) { const f = FILE(); fs.mkdirSync(path.dirname(f), { recursive: true }); const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, f); }
+function save(v) { writeJson(FILE(), v); }
 function services() { const on = model.enabledMap(load().on); return model.SERVICES.map((s) => ({ key: s.key, name: s.name, hosts: s.hosts.slice(), feed: s.feed ? model.FEEDS[s.feed].page : '', downdetector: s.downdetector, on: on[s.key] })); }
 function getSettings() { return { services: services() }; }
 function setSettings(input) {

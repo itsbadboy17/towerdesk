@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'radius.json');
 const SOURCES = ['demo', 'sas4', 'mikrotik', 'freeradius'];
@@ -24,10 +24,7 @@ function loadConfig() {
   }
 }
 function saveConfig(cfg) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, cfg);
 }
 // Public view: no secret, just whether one is saved.
 function getConfig() {

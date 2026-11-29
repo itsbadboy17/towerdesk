@@ -6,7 +6,7 @@
 // few minutes the undo timer runs, so Keep/Undo can log in again); they are never written to disk or to a log.
 const fs = require('fs');
 const path = require('path');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 const model = require('../public/provision-model.js');
 let ssh = require('./transports/airos-ssh');
 
@@ -18,8 +18,7 @@ function load() { try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); ret
 function settings() { return { allowWrite: load().allowWrite === true }; }
 function setAllowWrite(on) {
   const v = load(); v.allowWrite = !!on;
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(v, null, 2));
+  writeJson(FILE, v);
   return settings();
 }
 
