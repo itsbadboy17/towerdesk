@@ -31,7 +31,6 @@
 .cr-board .bad { color: var(--danger); font-weight: 600; }
 .cr-board td.num .warn, .cr-board .ov-phone .warn { color: var(--warning); }
 .cr-board td.num .ok, .cr-board .ov-phone .ok { color: var(--success); }
-.cr-board tr.down td { background: color-mix(in srgb, var(--danger) 5%, transparent); }
 /* The IP under the name and the phone extras are only for the phone layout below. */
 .cr-board .cr-ip, .cr-board .ov-phone { display: none; }
 
@@ -53,7 +52,6 @@
     .cr-board thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .cr-board tbody, .cr-board tr { display: block; }
     .cr-board tr { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-    .cr-board tr.down { background: color-mix(in srgb, var(--danger) 5%, transparent); }
     .cr-board td { display: none; padding: 0; border: 0; background: transparent !important; }
     .cr-board td.cr-st, .cr-board td.cr-main, .cr-board td[colspan] { display: block; }
     .cr-board td.cr-st { width: auto; flex: none; }

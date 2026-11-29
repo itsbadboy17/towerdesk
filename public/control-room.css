@@ -68,7 +68,7 @@ body { font-family: var(--cr-sans); letter-spacing: 0; }
 
 /* Frame */
 .sidebar { background: var(--bg-sidebar); border-inline-end: 1px solid var(--border); box-shadow: none; }
-.nav-section h4 { font-size: 0.7rem; letter-spacing: 0.08em; }
+.nav-section h4 { font-size: 0.75rem; }
 .nav-section a { border-radius: var(--radius); padding-block: 7px; font-size: 0.88rem; }
 .nav-section a.active { background: var(--bg-hover); color: var(--text-main); font-weight: 600; }
 .nav-section a.active::before { width: 2px; height: 100%; border-radius: 0; background: var(--accent); }
@@ -85,7 +85,7 @@ body { font-family: var(--cr-sans); letter-spacing: 0; }
 }
 .card, .device-card { border: 1px solid var(--border); margin-bottom: 14px; }
 .card-header { padding: 9px 14px; min-height: 40px; background: var(--bg-subtle); }
-.card-header h2, .card-header h3 { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.card-header h2, .card-header h3 { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
 .card-header .card-actions { font-size: 0.8rem; }
 .card-body { padding: 12px 14px; }
 
@@ -108,13 +108,13 @@ body { font-family: var(--cr-sans); letter-spacing: 0; }
 .kpi-card { flex: 1 1 105px; border: 0; border-inline-end: 1px solid var(--border); border-radius: 0; padding: 9px 14px; box-shadow: none; background: transparent; }
 .kpi-card:last-child { border-inline-end: 0; }
 .kpi-card .kpi-head { margin-bottom: 2px; }
-.kpi-card h3, .kpi-label { font-size: 0.7rem; letter-spacing: 0.07em; }
+.kpi-card h3, .kpi-label { font-size: 0.75rem; }
 .kpi-value { font-size: 1.15rem; font-weight: 600; margin-bottom: 0; }
 .kpi-change { font-size: 0.76rem; font-weight: 500; }
 
 /* Tables: dense, hairline rows, numbers aligned */
 table { border-collapse: collapse; }
-th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); font-weight: 600; padding: 7px 10px !important; background: transparent; }
+th { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; padding: 7px 10px !important; background: transparent; }
 td { padding: 7px 10px !important; border-bottom: 1px solid var(--border); font-size: 0.87rem; }
 tbody tr:hover { background: var(--bg-hover); }
 

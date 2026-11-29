@@ -93,10 +93,11 @@
             // How long: "20h 12m" in English, "20 س 12 د" in Arabic (the board is drawn again when the language changes).
             function sinceText(iso) {
                 if (!iso) return '';
-                var u = isAr() ? { m: ' د', h: ' س', d: ' ي' } : { m: 'm', h: 'h', d: 'd' };
-                var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-                if (isNaN(m)) return '';
-                return m < 60 ? m + u.m : m < 1440 ? Math.floor(m / 60) + u.h + ' ' + (m % 60) + u.m : Math.floor(m / 1440) + u.d + ' ' + Math.floor((m % 1440) / 60) + u.h;
+                if (!isAr()) return window.TowerDesk.fmt.ago(iso); // the same format as Needs attention and Monitoring
+                var u = { s: ' ث', m: ' د', h: ' س', d: ' ي' };
+                var sec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)), m = Math.floor(sec / 60);
+                if (isNaN(sec)) return '';
+                return sec < 60 ? sec + u.s : m < 60 ? m + u.m : m < 1440 ? Math.floor(m / 60) + u.h + ' ' + (m % 60) + u.m : Math.floor(m / 1440) + u.d + ' ' + Math.floor((m % 1440) / 60) + u.h;
             }
             var ROLE = { backhaul: 'Backhaul', sector: 'Sector' };
             var TYPE = { mikrotik: 'MikroTik', cisco: 'Cisco', switch: 'Switch', ubnt: 'Ubiquiti', mimosa: 'Mimosa', tplink: 'TP-Link', onu: 'ONU', olt: 'OLT', other: 'Device' };
@@ -153,7 +154,7 @@
                     // Without impact data, keep the older text from the attention list.
                     if (!parts.length) return span(x.it ? x.it.why : 'offline', 'down');
                     var since = sinceText(d.since);
-                    return parts.map(function (t) { return span(t, 'down'); }).join(' · ') + ' · ' + span('offline' + (since ? ' ' + since : ''), 'down');
+                    return parts.map(function (t) { return span(t, 'down'); }).join(' · ') + ' · ' + span('offline' + (since ? ' for ' + since : ''), 'down');
                 }
                 if (x.st === 'warn') {
                     var hl = (x.hl || []).map(function (h) { return '<span class="cr-why ' + (h.sev === 'critical' ? 'down' : 'warn') + '">' + h.whyHtml + '</span>'; });
