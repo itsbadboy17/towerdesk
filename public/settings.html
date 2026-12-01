@@ -120,6 +120,22 @@
                 <div class="form-actions">
                     <a class="btn-primary" href="/api/backup" download id="bk-download">Download backup</a>
                 </div>
+                <div class="bk-auto">
+                    <label class="conn-check"><input type="checkbox" id="ba-on"> Make a backup every day (keeps the last 14)</label>
+                    <div class="form-row">
+                        <div class="form-group" style="flex:1 1 100%">
+                            <label for="ba-folder">Folder for the daily backups</label>
+                            <input type="text" id="ba-folder" autocomplete="off">
+                            <span class="muted">Leave empty for TowerDesk's own dataackups folder. A USB stick or a second disk is safer, for example E:TowerDesk backups.</span>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn-secondary" id="ba-save">Save</button>
+                        <button type="button" class="link-btn" id="ba-now">Back up now</button>
+                        <span id="ba-msg" class="muted" role="status"></span>
+                    </div>
+                    <p class="muted" id="ba-last"></p>
+                </div>
                 <div class="form-row" style="margin-top:16px">
                     <div class="form-group" style="flex:1 1 100%">
                         <label for="bk-file">Restore from a backup file</label>
@@ -266,6 +282,30 @@
                 api('POST', '/api/ai/config', { clearKey: true }).then(function (r) {
                     showAiKey(!!(r.body && r.body.hasKey));
                     $('ai-msg').textContent = 'Key removed';
+                });
+            });
+
+            // ----- Daily backup -----
+            function showAuto(s) {
+                $('ba-on').checked = !!s.on;
+                $('ba-folder').value = s.usingDefault ? '' : s.folder;
+                $('ba-folder').placeholder = s.usingDefault ? s.folder : '';
+                var l = s.last;
+                $('ba-last').textContent = !l ? 'No daily backup yet.' : l.ok ? 'Last backup: ' + new Date(l.at).toLocaleString() + ' · ' + l.file : 'The last backup failed: ' + l.error;
+            }
+            api('GET', '/api/backup/auto').then(function (r) { if (r.ok) showAuto(r.body); });
+            $('ba-save').addEventListener('click', function () {
+                $('ba-msg').textContent = 'Saving…';
+                api('POST', '/api/backup/auto', { on: $('ba-on').checked, folder: $('ba-folder').value.trim() }).then(function (r) {
+                    if (r.body.error) { $('ba-msg').textContent = r.body.error; return; }
+                    $('ba-msg').textContent = 'Saved.'; showAuto(r.body.settings);
+                });
+            });
+            $('ba-now').addEventListener('click', function () {
+                $('ba-msg').textContent = 'Backing up…';
+                api('POST', '/api/backup/auto/now').then(function (r) {
+                    $('ba-msg').textContent = r.body && r.body.ok ? 'Done.' : (r.body && r.body.error) || 'It did not work.';
+                    return api('GET', '/api/backup/auto').then(function (x) { showAuto(x.body); });
                 });
             });
 

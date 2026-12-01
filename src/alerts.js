@@ -145,6 +145,9 @@ function acknowledge(id) {
 // Old offline entries saved before this rule are hidden too.
 function visible() { return load().filter((a) => !(a.kind === 'offline' && a.resolvedAt)); }
 
+// Every alert kept, open and closed (the daily summary counts yesterday's outages from them).
+function all() { return load().slice(); }
+
 function list() {
   return visible().slice(0, 100);
 }
@@ -162,4 +165,4 @@ function summary() {
   };
 }
 
-module.exports = { evaluate, networkUnreachable, setCondition, clearCondition, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };
+module.exports = { all, evaluate, networkUnreachable, setCondition, clearCondition, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };

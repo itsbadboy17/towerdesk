@@ -46,6 +46,14 @@
         </div>
 
         <div class="cr-cols">
+        <div class="card" id="ov-day-card" hidden>
+            <div class="card-header"><h2>Yesterday</h2><span class="card-actions" id="ov-day-when"></span></div>
+            <div class="card-body">
+                <pre class="ov-day" id="ov-day"></pre>
+                <div class="form-actions"><a class="btn-secondary btn-sm" id="ov-day-wa" target="_blank" rel="noopener">Send by WhatsApp</a><button type="button" class="btn-secondary btn-sm" id="ov-day-copy">Copy</button><span class="muted" id="ov-day-msg" role="status"></span></div>
+            </div>
+        </div>
+
         <div class="card" id="ov-top-card" hidden>
             <div class="card-header"><h2>Top users right now</h2><span class="card-actions"><a href="/sas">Open SAS</a></span></div>
             <div class="card-body"><ol class="top-users" id="ov-top"></ol></div>
@@ -338,6 +346,18 @@
             poll();
             setInterval(function () { if (!document.hidden) poll(); }, 10000);
         })();
+
+        // Yesterday's summary (made each morning by src/dailysummary.js): the owner sends it by WhatsApp himself.
+        fetch('/api/daily-summary').then(function (r) { return r.json(); }).then(function (d) {
+            if (!d || !d.text) return;
+            document.getElementById('ov-day').textContent = d.text;
+            document.getElementById('ov-day-wa').href = window.TowerDesk.messages.waShare(d.text);
+            document.getElementById('ov-day-when').textContent = d.telegram ? (d.telegram.ok ? 'Sent by Telegram' : 'Telegram did not send it') : '';
+            document.getElementById('ov-day-copy').addEventListener('click', function () {
+                navigator.clipboard.writeText(d.text).then(function () { document.getElementById('ov-day-msg').textContent = 'Copied.'; });
+            });
+            document.getElementById('ov-day-card').hidden = false;
+        }).catch(function () {});
     </script>
 </body>
 </html>

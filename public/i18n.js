@@ -444,7 +444,7 @@
         'Use this': 'استخدم هذا', 'Add to site': 'أضف إلى موقع', 'Back': 'السابق', 'Find the device': 'ابحث عن الجهاز',
         'How to connect': 'طريقة الاتصال', 'Check it works': 'تحقق من عمله', 'Name it and add it': 'سمِّه وأضفه',
         'Show everything at once': 'اعرض كل شيء مرة واحدة', 'Use the step-by-step guide': 'استخدم الدليل خطوة بخطوة',
-        'Design': 'التصميم', 'Search devices, customers, pages…': 'ابحث عن أجهزة ومشتركين وصفحات…',
+        'Design': 'التصميم', 'Yesterday': 'الأمس', 'Copy': 'نسخ', 'Sent by Telegram': 'أُرسل عبر تيليجرام', 'Telegram did not send it': 'لم يُرسله تيليجرام', 'Make a backup every day (keeps the last 14)': 'نسخة احتياطية كل يوم (تُحفظ آخر 14)', 'Folder for the daily backups': 'مجلد النسخ الاحتياطية اليومية', 'Back up now': 'انسخ الآن', 'No daily backup yet.': 'لا توجد نسخة يومية بعد.', 'A summary of yesterday each morning, at': 'ملخص الأمس كل صباح، عند', 'Send the summary of yesterday now': 'أرسل ملخص الأمس الآن', 'Search devices, customers, pages…': 'ابحث عن أجهزة ومشتركين وصفحات…',
         'Overview': 'نظرة عامة', 'Customers': 'المشتركون', 'Advisor': 'المستشار', 'More readings': 'قراءات أخرى',
         'Live data': 'بيانات حية', 'Starting…': 'جارٍ البدء…', 'Ping only': 'Ping فقط', 'Wrong login': 'دخول خاطئ', 'Not answering': 'لا يستجيب',
         'Login closed': 'الدخول مغلق', 'Login failed': 'فشل الدخول', 'No live data': 'لا توجد بيانات حية',

@@ -62,6 +62,47 @@
         return lines.join('\n');
     }
 
+    // Yesterday in one message, sent each morning (src/dailysummary.js). o: { dayStart (ms, local midnight), alerts (all,
+    // open and closed), runs (that day's speed checks, oldest first), up, total (devices online now) }.
+    function dailySummary(o) {
+        var start = o.dayStart, end = start + 86400000, now = o.now || Date.now();
+        var d = new Date(start), days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        var lines = ['TowerDesk, yesterday (' + days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ')'];
+        // Time offline per device inside that day (an outage that started the day before counts from midnight).
+        var per = {}, other = {};
+        (o.alerts || []).forEach(function (a) {
+            var from = Math.max(new Date(a.openedAt).getTime(), start), to = Math.min(a.resolvedAt ? new Date(a.resolvedAt).getTime() : now, end);
+            if (!(to > from)) return;
+            if (a.kind !== 'offline') { other[a.kind] = (other[a.kind] || 0) + 1; return; }
+            var p = per[a.deviceId] = per[a.deviceId] || { name: a.deviceName || a.deviceId, n: 0, ms: 0 };
+            p.n++; p.ms += to - from;
+        });
+        var outs = Object.keys(per).map(function (k) { return per[k]; }).sort(function (x, y) { return y.ms - x.ms; });
+        if (!outs.length) lines.push('No outages.');
+        else {
+            lines.push('Outages: ' + outs.length + ' device' + (outs.length === 1 ? '' : 's') + ' went offline, ' + dur(outs.reduce(function (n, x) { return n + x.ms; }, 0)) + ' in total.');
+            outs.slice(0, 8).forEach(function (x) { lines.push('• ' + x.name + ': ' + x.n + (x.n === 1 ? ' time, ' : ' times, ') + dur(x.ms)); });
+        }
+        var WARN = { latency: 'slow answers', psu: 'power supply', temperature: 'too hot' };
+        var ow = Object.keys(other).map(function (k) { return (WARN[k] || k) + ': ' + other[k]; });
+        if (ow.length) lines.push('Other warnings: ' + ow.join(', ') + '.');
+        // Speed: lowest and highest per path over the day's checks, and the hour of the lowest.
+        var runs = (o.runs || []).filter(function (r) { return !r.failed && r.results && r.results.length; });
+        if (runs.length) {
+            lines.push('Speed (' + runs.length + ' check' + (runs.length === 1 ? '' : 's') + '):');
+            (runs[runs.length - 1].paths || []).forEach(function (p) {
+                var v = [];
+                runs.forEach(function (r) { (r.results || []).forEach(function (x) { if (x.key === p.key && x.ok && x.mbps != null) v.push({ m: x.mbps, at: r.at }); }); });
+                if (!v.length) return;
+                var lo = v.reduce(function (a, b) { return b.m < a.m ? b : a; }), hi = v.reduce(function (a, b) { return b.m > a.m ? b : a; });
+                var r1 = function (n) { return n < 9.95 ? Math.round(n * 10) / 10 : Math.round(n); };
+                lines.push('• ' + p.name + ' ' + (v.length > 1 ? r1(lo.m) + '–' + r1(hi.m) + ' Mb/s, lowest at ' + hhmm(lo.at) : r1(lo.m) + ' Mb/s'));
+            });
+        }
+        if (o.total) lines.push('Now: ' + o.up + ' of ' + o.total + ' devices online.');
+        return lines.join('\n');
+    }
+
     // A phone number as WhatsApp wants it: digits only with the country code. 07xx becomes 9647xx for Iraq.
     function normalizePhone(num, cc) {
         var d = String(num || '').replace(/[^\d+]/g, '');
@@ -78,5 +119,5 @@
     // No number: WhatsApp lets the owner choose who gets the text.
     function waShare(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
 
-    return { hhmm: hhmm, dur: dur, outageMessage: outageMessage, recoveredMessage: recoveredMessage, latencyMessage: latencyMessage, customerNotice: customerNotice, statusReport: statusReport, normalizePhone: normalizePhone, waLink: waLink, waShare: waShare };
+    return { hhmm: hhmm, dur: dur, outageMessage: outageMessage, recoveredMessage: recoveredMessage, latencyMessage: latencyMessage, customerNotice: customerNotice, statusReport: statusReport, dailySummary: dailySummary, normalizePhone: normalizePhone, waLink: waLink, waShare: waShare };
 }));

@@ -23,7 +23,8 @@ function config() {
   const c = load();
   const t = c.telegram || {};
   return {
-    telegram: { enabled: !!t.enabled, tokenEnc: t.tokenEnc || '', chatId: t.chatId || '', events: Object.assign({ down: true, recovered: true, latency: false, health: true }, t.events || {}) },
+    telegram: { enabled: !!t.enabled, tokenEnc: t.tokenEnc || '', chatId: t.chatId || '', events: Object.assign({ down: true, recovered: true, latency: false, health: true, daily: true }, t.events || {}) },
+    daily: { hour: Number.isInteger(c.daily && c.daily.hour) ? c.daily.hour : 8 },
     whatsapp: { countryCode: String((c.whatsapp && c.whatsapp.countryCode) || '964').replace(/\D/g, '').slice(0, 4) || '964' }
   };
 }
@@ -31,7 +32,7 @@ function config() {
 // What the browser may see: never the token itself.
 function publicConfig() {
   const c = config();
-  return { telegram: { enabled: c.telegram.enabled, hasToken: !!c.telegram.tokenEnc, chatId: c.telegram.chatId, events: c.telegram.events }, whatsapp: c.whatsapp, last: lastResult };
+  return { telegram: { enabled: c.telegram.enabled, hasToken: !!c.telegram.tokenEnc, chatId: c.telegram.chatId, events: c.telegram.events }, whatsapp: c.whatsapp, daily: c.daily, last: lastResult };
 }
 
 function setConfig(patch) {
@@ -50,11 +51,16 @@ function setConfig(patch) {
     c.telegram.chatId = id;
   }
   if (patch.events && typeof patch.events === 'object') {
-    c.telegram.events = Object.assign({ down: true, recovered: true, latency: false, health: true }, c.telegram.events || {}, ['down', 'recovered', 'latency', 'health'].reduce((o, k) => { if (patch.events[k] !== undefined) o[k] = !!patch.events[k]; return o; }, {}));
+    c.telegram.events = Object.assign({ down: true, recovered: true, latency: false, health: true, daily: true }, c.telegram.events || {}, ['down', 'recovered', 'latency', 'health', 'daily'].reduce((o, k) => { if (patch.events[k] !== undefined) o[k] = !!patch.events[k]; return o; }, {}));
   }
   if (patch.enabled !== undefined) {
     if (patch.enabled && !(c.telegram.tokenEnc && c.telegram.chatId)) return { error: 'Save the bot token and the chat id first.' };
     c.telegram.enabled = !!patch.enabled;
+  }
+  if (patch.dailyHour !== undefined) {
+    const h = Number(patch.dailyHour);
+    if (!Number.isInteger(h) || h < 0 || h > 23) return { error: 'The summary hour is 0 to 23.' };
+    c.daily = { hour: h };
   }
   if (patch.countryCode !== undefined) {
     const cc = String(patch.countryCode).replace(/\D/g, '');

@@ -597,6 +597,16 @@ require('./src/routes-servicecheck')(app);
 require('./src/routes-health')(app);
 // Set up a Cisco switch over the network or a console cable (COM port). Writing needs the admin write switch.
 require('./src/routes-ciscosetup')(app);
+// Daily summary of yesterday (Telegram each morning; the Overview keeps it for WhatsApp) and the daily backup.
+const dailysummary = require('./src/dailysummary');
+dailysummary.start();
+app.get('/api/daily-summary', (req, res) => res.json(dailysummary.latest()));
+app.post('/api/notify/daily-now', async (req, res) => { try { res.json({ ok: true, entry: await dailysummary.run(true) }); } catch (e) { res.json({ ok: false, error: String(e.message || e).slice(0, 200) }); } });
+const autobackup = require('./src/autobackup');
+autobackup.start();
+app.get('/api/backup/auto', (req, res) => res.json(autobackup.settings()));
+app.post('/api/backup/auto', (req, res) => { const r = autobackup.setSettings(req.body || {}); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/backup/auto/now', (req, res) => res.json(autobackup.runIfDue(true)));
 app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
 app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
 app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });

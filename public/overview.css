@@ -69,3 +69,6 @@
     .kpi-grid.ov-strip .kpi-value { font-size: 1.05rem; margin-bottom: 0; }
     .kpi-grid.ov-strip .kpi-change { font-size: 0.7rem; }
 }
+
+/* Yesterday's summary: the text exactly as it is sent */
+.ov-day { margin: 0 0 12px; white-space: pre-wrap; font: inherit; font-size: 0.88rem; line-height: 1.6; color: var(--text-main); }
