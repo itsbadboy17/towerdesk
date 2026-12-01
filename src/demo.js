@@ -4,6 +4,7 @@
 
 const { pairLinks } = require('./links');
 const subscribers = require('./subscribers');
+const health = require('./health');
 
 const START = Date.now();
 
@@ -156,15 +157,44 @@ function build() {
           cpu: null, memPct: null, uptime: '88d', signal: null, ccq: null, stations: null, stationCount: null, clients: null, clientCount: null,
           onus: onus, onuCount: onus.length, onuOnline: onus.filter((o) => o.online).length, oltLabel: 'Huawei GPON', waiting: false, error: null } });
     })(),
-    device({ id: 'd2', provider: 'HRINS core', name: 'Fiber ONU', type: 'onu', ip: '10.90.0.9', method: 'ping', loc: 'Cabinet', online: true, days: 29, lat: 2, summary: 'Replies to ping (2 ms)', details: {}, metrics: null })
+    device({ id: 'd2', provider: 'HRINS core', name: 'Fiber ONU', type: 'onu', ip: '10.90.0.9', method: 'ping', loc: 'Cabinet', online: true, days: 29, lat: 2, summary: 'Replies to ping (2 ms)', details: {}, metrics: null }),
+    // A Cisco Catalyst between the core router and the sectors: ports, what is learnt behind each, who is plugged in.
+    (function () {
+      const P = (name, alias, up, speed, rx, tx, macs, nb) => ({ name, alias, up, adminUp: true, speedMbps: up ? speed : null, errors: up && name === 'Gi0/3' ? 14 : 0, rxBps: up ? rx : null, txBps: up ? tx : null, macCount: macs, neighbors: nb || [] });
+      const ports = [
+        P('Gi0/1', 'Uplink to Core router', true, 1000, 168e6, 52e6, 41, [{ name: 'Core router', ip: '10.90.0.1', mac: '', platform: 'MikroTik RB5009', port: 'sfp-sfpplus1', via: 'lldp' }]),
+        P('Gi0/2', 'Sector North', true, 1000, 22e6, 61e6, 7, [{ name: 'Sector North', ip: '10.90.1.1', mac: '', platform: 'Ubiquiti', port: 'eth0', via: 'mndp' }]),
+        P('Gi0/3', 'Sector West', true, 100, 9e6, 28e6, 6, [{ name: 'Sector West', ip: '10.90.1.2', mac: '', platform: 'Ubiquiti', port: 'eth0', via: 'mndp' }]),
+        P('Gi0/4', '', false, 1000, 0, 0, 0),
+        P('Gi0/5', 'Spare', false, 1000, 0, 0, 0),
+        P('Fa0/6', 'Office AP', true, 100, 1.2e6, 3.4e6, 3)
+      ];
+      return device({ id: 'sw1', provider: 'HRINS core', name: 'Tower switch', type: 'cisco', ip: '10.90.0.3', method: 'snmp', loc: 'Tower roof', online: true, days: 120, lat: 1, summary: 'Cisco WS-C2960-24TT-L',
+        details: { model: 'WS-C2960-24TT-L', description: 'Cisco IOS Software, C2960 Software' },
+        metrics: { source: 'SNMP', kind: 'switch', radio: null, ports, interfaces: ports.filter((p) => p.up).map((p) => iface(p.name, true, p.rxBps, p.txBps)), cpu: { now: 7, history: wave(30, 7, 3, 8, 0) }, memPct: 22, uptime: '120d', signal: null, ccq: null, stations: null, stationCount: null, clients: null, clientCount: null, waiting: false, error: null } });
+    })()
   ];
 
   // Where each demo device sits and what it connects to, so the Topology views have a shape.
-  const PARENT = { bh1: 'internet', bh2: 'internet', d1: 'bh1', s1: 'd1', s2: 'd1', s3: 'bh2', olt1: 'd1', d2: 'olt1' };
+  const PARENT = { bh1: 'internet', bh2: 'internet', d1: 'bh1', sw1: 'd1', s1: 'sw1', s2: 'sw1', s3: 'bh2', olt1: 'd1', d2: 'olt1' };
   const SITE = { s2: 'North roof', s3: 'North roof', bh2: 'North roof' };
   devices.forEach((d) => {
     if (PARENT[d.id]) d.parentId = PARENT[d.id];
     if (SITE[d.id]) d.location = SITE[d.id];
+  });
+  // Power supplies and temperature, as the real readers report them: the core router has its second
+  // PSU down, the OLT runs warm, the switch is fine; the airOS / Mimosa radios report a board temperature.
+  const DEMO_HEALTH = {
+    d1: { temps: [{ name: 'CPU', c: 58 }, { name: 'Board', c: 47 }], psus: [{ name: 'PSU 1', up: true }, { name: 'PSU 2', up: false }] },
+    sw1: { temps: [{ name: 'SW#1, Sensor#1', c: 41 }], psus: [{ name: 'Sw1, PS1', up: true }] },
+    olt1: { temps: [{ name: 'Board', c: 74 }], psus: [{ name: 'PSU 1', up: true }, { name: 'PSU 2', up: true }] }
+  };
+  const limits = health.settings();
+  devices.forEach((d) => {
+    const r = DEMO_HEALTH[d.id] || (d.online && d.metrics && d.metrics.radio ? health.fromAirosTemp(d.metrics.radio.temp) : null);
+    if (!r || !d.online) { d.health = null; return; }
+    r.at = START;
+    d.health = health.describe(r, health.step(health.step(null, r, limits), r, limits), limits); // seen twice: confirmed
   });
   pairLinks(devices);
   const online = devices.filter((d) => d.online === true).length;
@@ -193,4 +223,20 @@ function build() {
   };
 }
 
-module.exports = { snapshot: build };
+// What the demo "Core router" sees next to it, in the shape src/neighbors.js reads: a Cisco switch that
+// is not added yet and two sectors behind it.
+function neighborObservations() {
+  return [{
+    deviceId: 'd1', gateway: '10.90.0.254', arp: [], fdb: [], selfMacs: [],
+    rows: [
+      { via: 'cdp', mac: '00:1d:46:3d:9f:8c', ip: '', name: 'Tower switch', platform: 'cisco WS-C2960-24TT-L', remotePort: 'FastEthernet0/12', localPort: 'ether2' },
+      { via: 'mndp', mac: '74:4d:28:00:00:01', ip: '10.90.1.1', name: 'Sector North', platform: 'Ubiquiti', remotePort: '', localPort: 'ether2' },
+      { via: 'mndp', mac: '74:4d:28:00:00:02', ip: '10.90.1.2', name: 'Sector West', platform: 'Ubiquiti', remotePort: '', localPort: 'ether2' },
+      { via: 'mndp', mac: '74:4d:28:00:00:03', ip: '10.90.1.3', name: 'Sector South', platform: 'Ubiquiti', remotePort: '', localPort: 'ether2' },
+      { via: 'mndp', mac: '4c:5e:0c:00:00:09', ip: '10.90.1.9', name: 'Sector East', platform: 'MikroTik', remotePort: '', localPort: 'ether2' },
+      { via: 'mndp', mac: '4c:5e:0c:aa:bb:01', ip: '', name: 'MikroTik', platform: 'MikroTik', remotePort: '', localPort: 'ether2' }
+    ]
+  }];
+}
+
+module.exports = { snapshot: build, neighborObservations };

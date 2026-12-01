@@ -1,0 +1,91 @@
+/* "Is it down?" page (works with Design A and B: tokens only, logical properties). The tile, chip and table look
+   follow the speed check page; no side stripes and nothing that pulses. */
+
+.main.svc-page { padding-inline: 36px; padding-bottom: 40px; }
+.svc-page .svc-lead { max-width: 75ch; margin-bottom: 20px; line-height: 1.55; }
+.svc-page .card { margin-bottom: 22px; }
+.svc-page .card-header { padding: 12px 20px; }
+.svc-page .card-body { padding: 20px; }
+@media (max-width: 900px) { .main.svc-page { padding-inline: 16px; } .svc-page .card-body { padding: 14px; } }
+
+.svc-go { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.svc-start { min-width: 170px; min-height: 40px; }
+
+/* The overall line */
+.svc-overall { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 14px 0 4px; padding: 12px 16px; border: 1px solid var(--border); background: var(--bg-subtle); font-weight: 600; line-height: 1.5; }
+.svc-overall.ok { border-color: color-mix(in srgb, var(--success) 55%, var(--border)); background: color-mix(in srgb, var(--success) 7%, var(--bg-card)); }
+.svc-overall.bad { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, var(--bg-card)); }
+.svc-overall.warn { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); background: color-mix(in srgb, var(--warning) 7%, var(--bg-card)); }
+.svc-overall .svc-name { font-weight: 700; }
+
+/* One tile per service */
+.svc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
+.svc-tiles:empty { display: none; }
+.svc-tile { display: grid; gap: 6px; align-content: start; padding: 16px 18px; min-height: 150px; border: 1px solid var(--border); background: var(--bg-card); min-width: 0; }
+.svc-tile.bad { border-color: color-mix(in srgb, var(--danger) 60%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--bg-card)); }
+.svc-tile.warn { border-color: color-mix(in srgb, var(--warning) 60%, var(--border)); }
+.svc-tile.wait { opacity: 0.7; }
+.svc-tile-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.svc-tile-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 1.02rem; min-width: 0; overflow-wrap: anywhere; }
+.svc-tile-value { font-family: var(--cr-mono, ui-monospace, Consolas, monospace); font-variant-numeric: tabular-nums; font-size: 1.8rem; font-weight: 600; line-height: 1.15; }
+.svc-tile-reason { font-size: 0.85rem; line-height: 1.4; }
+.svc-tile-feed { font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.svc-tile-feed.bad { color: var(--danger); font-weight: 600; }
+.svc-tile-from { font-size: 0.76rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.svc-tile-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 2px; font-size: 0.76rem; }
+.svc-details summary { cursor: pointer; color: var(--text-muted); }
+.svc-details ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.svc-details li { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.svc-details[open] { flex-basis: 100%; order: 2; }
+.svc-dd { white-space: nowrap; color: var(--accent); font-weight: 500; }
+.svc-dd:focus-visible, .svc-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.svc-check { width: 20px; height: 20px; flex: none; }
+.svc-check circle { fill: var(--success); }
+.svc-check path { fill: none; stroke: var(--bg-card); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.svc-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--text-muted); white-space: nowrap; }
+.svc-chip.ok { color: var(--success); }
+.svc-chip.bad { color: var(--danger); }
+.svc-chip.warn { color: var(--warning); }
+.svc-chip .spin { width: 10px; height: 10px; }
+
+.svc-note { margin: 16px 0 0; font-size: 0.82rem; line-height: 1.5; max-width: 80ch; }
+
+/* Earlier checks: one column per service */
+.svc-page .svc-history th, .svc-page .svc-history td { padding-block: 10px; }
+.svc-page .svc-history th:first-child, .svc-page .svc-history td:first-child { padding-inline-start: 20px; }
+.svc-page .svc-history th:last-child, .svc-page .svc-history td:last-child { padding-inline-end: 20px; }
+.svc-history th.num, .svc-history td.num { text-align: end; white-space: nowrap; }
+.svc-history td.num { position: relative; font-family: var(--cr-mono, ui-monospace, Consolas, monospace); font-variant-numeric: tabular-nums; font-size: 0.82rem; }
+.svc-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.svc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; vertical-align: 0; background: var(--text-muted); }
+.svc-dot.ok { background: var(--success); }
+.svc-dot.warn { background: var(--warning); }
+.svc-dot.bad { background: var(--danger); }
+.svc-val { white-space: nowrap; font-weight: 600; }
+.svc-val.ok { color: var(--success); }
+.svc-val.bad { color: var(--danger); }
+.svc-val.warn { color: var(--warning); }
+.svc-val.none { color: var(--text-muted); }
+
+/* Services on / off */
+.svc-set-lead { margin: 0 0 12px; }
+.svc-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.svc-switch { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 6px); background: var(--bg-card); cursor: pointer; min-width: 0; }
+.svc-switch:hover { background: var(--bg-hover); }
+.svc-switch:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.svc-switch input { margin-top: 3px; inline-size: 16px; block-size: 16px; accent-color: var(--accent); flex: none; }
+.svc-switch-text { display: grid; gap: 2px; min-width: 0; }
+.svc-switch-name { font-weight: 600; }
+.svc-switch-hosts { font-size: 0.72rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.svc-switch-feed { font-size: 0.72rem; color: var(--accent); }
+
+/* Phone: two tiles side by side so the whole list fits on a few screens */
+@media (max-width: 600px) {
+    .svc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .svc-tile { padding: 12px; min-height: 0; }
+    .svc-tile-name { font-size: 0.92rem; }
+    .svc-tile-value { font-size: 1.35rem; }
+    .svc-switches { grid-template-columns: minmax(0, 1fr); }
+}

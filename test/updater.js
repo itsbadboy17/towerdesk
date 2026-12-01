@@ -111,4 +111,18 @@ ok('clearStaged', upd.pending() === null && !fs.existsSync(upd.STAGED_DIR));
 const st = upd.status();
 ok('status shape', st.current && st.config.repo === 'me/towerdesk' && st.staged === null);
 
-console.log('Updater tests passed.');
+// Install uses only the address the server's own check found (never one a request sends).
+(async () => {
+  const realFetch = global.fetch;
+  const reply = (body) => async () => ({ ok: true, status: 200, json: async () => body });
+  try {
+    ok('nothing to install before a check', upd.foundUrl() === '');
+    global.fetch = reply([{ tag_name: 'v99.0.0', assets: [{ name: 'TowerDesk.zip', browser_download_url: 'https://github.com/me/towerdesk/releases/download/v99/TowerDesk.zip', url: 'https://api.github.com/repos/me/towerdesk/releases/assets/9' }] }]);
+    const c = await upd.check();
+    ok('a newer release is remembered for install', c.available === true && upd.foundUrl() === c.downloadUrl && /github/.test(upd.foundUrl()));
+    global.fetch = reply([{ tag_name: 'v0.0.1', zipball_url: 'https://api.github.com/repos/me/towerdesk/zipball/v0.0.1' }]);
+    await upd.check();
+    ok('an older release leaves nothing to install', upd.foundUrl() === '');
+  } finally { global.fetch = realFetch; }
+  console.log('Updater tests passed.');
+})().catch((e) => { console.log('FAIL  ' + e.message); process.exit(1); });

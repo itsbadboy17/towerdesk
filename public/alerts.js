@@ -35,7 +35,7 @@
         var open = data.alerts.filter(function (a) { return !a.resolvedAt; });
         var closed = data.alerts.filter(function (a) { return a.resolvedAt; }).slice(0, 50);
 
-        $('active-list').innerHTML = open.length ? open.map(function (a) {
+        window.TowerDesk.setHtml($('active-list'), open.length ? open.map(function (a) {
             return '<tr data-id="' + esc(a.id) + '" class="' + (a.acknowledgedAt ? 'acked' : '') + '">' +
                 '<td><span class="mono">' + esc(when(a.openedAt)) + '</span></td>' +
                 '<td>' + esc(a.deviceName) + '<div class="muted mono">' + esc(a.ip) + '</div></td>' +
@@ -44,11 +44,11 @@
                 '<td><span class="mono">' + dur(a.openedAt) + '</span></td>' +
                 '<td>' + (a.acknowledgedAt
                     ? '<span class="muted">✔ Acknowledged</span>'
-                    : '<button type="button" class="action-btn" data-act="ack">Acknowledge</button>') + '</td>' +
+                    : '<button type="button" class="action-btn" data-ack="' + esc(a.id) + '" data-act="ack">Acknowledge</button>') + '</td>' +
                 '</tr>';
-        }).join('') : '<tr><td colspan="6" class="muted">✅ No active alerts. Devices that stop responding show up here within seconds.</td></tr>';
+        }).join('') : '<tr><td colspan="6" class="muted">✅ No active alerts. Devices that stop responding show up here within seconds.</td></tr>');
 
-        $('history-list').innerHTML = closed.length ? closed.map(function (a) {
+        window.TowerDesk.setHtml($('history-list'), closed.length ? closed.map(function (a) {
             return '<tr>' +
                 '<td><span class="mono">' + esc(when(a.openedAt)) + '</span></td>' +
                 '<td>' + esc(a.deviceName) + '<div class="muted mono">' + esc(a.ip) + '</div></td>' +
@@ -57,7 +57,7 @@
                 '<td><span class="mono">' + dur(a.openedAt, a.resolvedAt) + '</span></td>' +
                 '<td>' + esc(a.resolution || 'Resolved') + '</td>' +
                 '</tr>';
-        }).join('') : '<tr><td colspan="6" class="muted">No resolved alerts yet.</td></tr>';
+        }).join('') : '<tr><td colspan="6" class="muted">No resolved alerts yet.</td></tr>');
     }
 
     function load() {

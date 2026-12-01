@@ -1,0 +1,136 @@
+/* Device card on the Monitoring page: the connection panel and the System meters.
+   Only what app.css does not already have. Colours come from the theme variables (so the dark
+   theme works), and sizes use logical properties (so the card also reads right in Arabic). */
+
+/* ---------- Connection panel ---------- */
+.conn-now { margin: 4px 0 12px; line-height: 1.6; }
+.conn-now .status-badge { margin-inline-end: 6px; }
+.conn-form { display: grid; gap: 12px; min-inline-size: 0; }
+
+/* The four ways to connect: one compact segmented control. Real radio buttons sit inside (hidden
+   from sight, not from the keyboard), so arrow keys move between them. The chosen one is filled
+   and bold, so it does not depend on colour alone. */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-subtle); justify-self: start; max-inline-size: 100%; }
+.seg-opt { position: relative; display: inline-flex; align-items: center; min-block-size: 32px; padding: 4px 12px; border-radius: 7px; font-size: 0.84rem; font-weight: 550; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
+.seg-opt input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg-opt:hover { color: var(--text-main); }
+.seg-opt.on { background: var(--bg-card); color: var(--text-main); font-weight: 700; box-shadow: 0 0 0 1px var(--accent) inset; }
+.seg-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg-sm .seg-opt { min-block-size: 30px; padding: 3px 10px; font-size: 0.8rem; white-space: normal; }
+.conn-count { font-weight: 600; color: var(--text-main); }
+
+/* The fields for the chosen way, small and right under the control (no extra box). */
+.conn-detail { display: grid; gap: 10px; min-inline-size: 0; }
+.conn-detail p { margin: 0; }
+.conn-note { font-size: 0.84rem; line-height: 1.5; }
+.conn-part { display: grid; gap: 8px; min-inline-size: 0; }
+.conn-part[hidden], .conn-detail [hidden] { display: none; }
+.conn-new { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: start; }
+.conn-detail .form-group { max-inline-size: 360px; margin: 0; }
+.conn-detail .form-group label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-block-end: 3px; }
+.conn-detail .form-group select, .conn-detail .form-group input { inline-size: 100%; min-block-size: 34px; padding: 5px 9px; font-size: 0.88rem; }
+.conn-detail .conn-hint { margin: 0; font-size: 0.76rem; }
+.conn-detail .conn-check { margin: 0; align-items: center; cursor: pointer; justify-self: start; }
+.conn-detail .conn-check input { margin: 0; }
+
+/* SNMP: what the check found, and the setup with its preview. */
+.snmp-status { font-size: 0.86rem; font-weight: 600; color: var(--text-main); }
+.snmp-status.busy { color: var(--text-muted); font-weight: 500; }
+.snmp-status.off { color: var(--warning); }
+.snmp-status.on { color: var(--success); }
+.snmp-setup { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-subtle); }
+.snmp-setup p { font-size: 0.84rem; }
+.snmp-plan summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--accent); min-block-size: 28px; display: flex; align-items: center; }
+.snmp-plan-body { margin-block-start: 6px; }
+.snmp-cmds { margin: 0; padding: 8px 10px; max-block-size: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); font-size: 0.76rem; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+#snmp-anyway { justify-self: start; font-size: 0.82rem; }
+
+/* Connect and what happened. */
+.conn-go { gap: 8px 12px; }
+.conn-go .btn-primary { min-block-size: 34px; padding-block: 5px; }
+.conn-msg { flex: 1 1 220px; min-inline-size: 0; font-size: 0.88rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.conn-msg.ok { color: var(--success); font-weight: 600; }
+.conn-msg.bad { color: var(--danger); font-weight: 600; }
+
+/* ---------- System: CPU, RAM, uptime ---------- */
+.sys-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.sys-tile { display: grid; gap: 6px; align-content: start; min-inline-size: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); }
+.sys-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sys-k { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.sys-level { font-size: 0.78rem; font-weight: 600; color: var(--success); }
+.sys-tile.warn .sys-level { color: var(--warning); }
+.sys-tile.bad .sys-level { color: var(--danger); }
+.sys-v { font-size: 1.9rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text-main); }
+.sys-unit { margin-inline-start: 2px; font-size: 1rem; font-weight: 600; letter-spacing: 0; color: var(--text-muted); }
+.sys-up { font-size: 1.35rem; font-weight: 700; line-height: 1.3; color: var(--text-main); overflow-wrap: anywhere; }
+.sys-bar { block-size: 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
+.sys-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--success); }
+.sys-tile.warn .sys-bar > span { background: var(--warning); }
+.sys-tile.bad .sys-bar > span { background: var(--danger); }
+.spark.sys-spark { block-size: 36px; margin-block-start: 2px; }
+.sys-note { font-size: 0.78rem; color: var(--text-muted); }
+
+/* ---------- Top of the card: name, address, brand and model ---------- */
+.dt-id { min-inline-size: 0; }
+.dt-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-block-start: 2px; font-size: 0.86rem; color: var(--text-muted); }
+.dt-sub .mono { font-size: inherit; }
+.dt-ip { white-space: nowrap; }
+.dt-what { color: var(--text-main); font-weight: 600; }
+.dt-fw { font-size: 0.78rem !important; color: var(--text-muted); }
+.dt-sub .role-chip { align-self: center; vertical-align: 0; }
+.dt-warn { margin: 0 0 12px; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border)); border-radius: 6px; background: color-mix(in srgb, var(--warning) 7%, var(--bg-card)); color: var(--text-main); font-size: 0.86rem; overflow-wrap: anywhere; }
+.dt-warn > span:first-child { color: var(--warning); }
+
+/* "Open device page" is a button: no underline under it. */
+.detail-actions a.btn-secondary, .detail-actions a.btn-secondary:hover { text-decoration: none; }
+
+/* ---------- Notes: small ---------- */
+.ops-box .notes-box { margin: 0; inline-size: 100%; }
+.note-none .link-btn { font-size: 0.84rem; }
+.note-view { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.notes-k { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.note-text { flex: 1 1 200px; min-inline-size: 0; margin: 0; font-size: 0.88rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.note-edit { font-size: 0.82rem; }
+.notes-edit { display: grid; gap: 6px; }
+.notes-edit textarea { min-block-size: 0; padding: 6px 9px; font-size: 0.88rem; resize: vertical; }
+.notes-hint { font-size: 0.76rem; }
+
+/* ---------- Live: one grid of readings ---------- */
+.stat-grid.stat-all { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.stat-grid.stat-all .stat-tile { padding: 10px 12px; min-inline-size: 0; }
+.stat-grid.stat-all .stat-tile .v { font-size: 1.25rem; overflow-wrap: anywhere; }
+
+/* ---------- Traffic: pick an interface to see its graph ---------- */
+.if-hint { margin: 2px 0 0; font-size: 0.78rem; }
+.if-empty { padding: 18px 0; text-align: center; }
+.if-pick-table tr.if-row { cursor: pointer; }
+.if-pick-table tr.if-row:hover td { background: var(--bg-hover); }
+.if-pick-table tr.if-row.on td { background: var(--accent-soft); }
+.if-pick-table tr.if-row.on td:first-child { font-weight: 700; color: var(--accent); }
+.if-pick { display: inline-flex; align-items: center; gap: 4px; min-block-size: 30px; padding: 2px 4px; border: 0; background: none; color: var(--text-main); font: inherit; cursor: pointer; text-align: start; }
+.if-pick[aria-pressed="true"] { font-weight: 700; }
+.if-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+
+/* Touch screens: keep fingers' targets big enough (as app.css does for buttons). */
+@media (pointer: coarse) {
+    .seg-opt, .seg-sm .seg-opt { min-block-size: 40px; }
+    .conn-detail .form-group select, .conn-detail .form-group input, .conn-go .btn-primary { min-block-size: 44px; }
+    .if-pick { min-block-size: 40px; }
+    .note-none .link-btn, .note-edit, #snmp-anyway { min-block-size: 40px; }
+}
+@media (max-width: 480px) {
+    .seg-opt { padding: 4px 9px; font-size: 0.8rem; }
+    .stat-grid.stat-all { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
+    .stat-grid.stat-all .stat-tile { padding: 8px 9px; }
+    .stat-grid.stat-all .stat-tile .k { font-size: 0.72rem; }
+    .stat-grid.stat-all .stat-tile .v { font-size: 1.1rem; }
+}
+
+/* Arabic (right to left): numbers with a unit still read left to right, as in the Live tiles. */
+html[dir="rtl"] .sys-v, html[dir="rtl"] .sys-up { direction: ltr; unicode-bidi: isolate; text-align: right; }
+/* Power supply / temperature concern on a Monitoring card (public/health-model.js). Text colour only. */
+.card-health { margin: 2px 0 6px; font-size: 0.8rem; font-weight: 600; line-height: 1.35; }
+.card-health .ch-item.warn { color: var(--warning); }
+.card-health .ch-item.bad { color: var(--danger); }
+.card-health .ch-sep { color: var(--text-muted); font-weight: 400; }

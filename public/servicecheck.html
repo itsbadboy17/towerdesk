@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Is it down? - TowerDesk ISP Dashboard</title>
+    <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/servicecheck.css">
+    <script src="/app.js"></script>
+</head>
+<body>
+    <aside class="sidebar"></aside>
+
+    <header class="topbar">
+        <div class="right">
+            <a class="icon-btn" href="/alerts" aria-label="Alerts" title="Alerts">🔔</a>
+            <div class="avatar">TD</div>
+        </div>
+    </header>
+
+    <main class="main svc-page">
+        <header class="content-header"><h1>Is it down?</h1></header>
+        <p class="muted svc-lead"><span>Customers say YouTube or WhatsApp is not working? Check whether each service answers from this PC right now.</span> <span>This uses the internet, only when you press Check now.</span></p>
+
+        <section class="card" aria-labelledby="svc-run-title"><div class="card-header"><h2 id="svc-run-title">Check the services</h2><span class="card-actions" id="svc-last" aria-live="polite"></span></div><div class="card-body">
+            <div class="svc-go"><button type="button" class="btn-primary svc-start" id="svc-start">Check now</button><span class="muted" id="svc-msg" role="status" aria-live="polite"></span></div>
+            <div id="svc-overall" aria-live="polite"></div>
+            <div id="svc-tiles" class="svc-tiles"></div>
+            <p class="muted svc-note"><span>"Not reachable from here" means from this PC's internet line. It may still work for everyone else.</span> <span>Downdetector shows what other people report.</span></p>
+        </div></section>
+
+        <section class="card" aria-labelledby="svc-hist-title"><div class="card-header"><h2 id="svc-hist-title">Earlier checks</h2><span class="card-actions">The last 50</span></div>
+            <div class="table-wrap"><table class="svc-history"><thead id="svc-history-head"></thead><tbody id="svc-history"><tr><td class="muted">Loading…</td></tr></tbody></table></div>
+        </section>
+
+        <section class="card" aria-labelledby="svc-set-title"><div class="card-header"><h2 id="svc-set-title">Services to check</h2><span class="card-actions muted" id="svc-save-msg" role="status" aria-live="polite"></span></div><div class="card-body">
+            <p class="muted svc-set-lead">Switch off the ones your customers do not use. Each one is checked on two of its addresses.</p>
+            <div id="svc-switches" class="svc-switches"></div>
+        </div></section>
+    </main>
+
+    <script src="/servicecheck-model.js"></script>
+    <script src="/servicecheck-page.js"></script>
+</body>
+</html>

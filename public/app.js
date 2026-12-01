@@ -17,6 +17,82 @@
     }
     applyTheme(readPref('theme'));
 
+    // ----- Design (a testing switch: A is the normal look, B is "Blueprint") -----
+    // B lives in its own stylesheet that is only loaded when chosen, so A is never affected. Remembered in
+    // this browser (td-design); a ?design=b link forces it for the page.
+    var DESIGNS = { a: 'Design A', b: 'Design B' };
+    function applyDesign(d) {
+        d = DESIGNS[d] ? d : 'a';
+        root.setAttribute('data-design', d);
+        var link = document.getElementById('td-design-css');
+        if (d === 'b' && !link) {
+            link = document.createElement('link');
+            link.id = 'td-design-css'; link.rel = 'stylesheet'; link.href = '/design-b.css';
+            document.head.appendChild(link);
+        } else if (d !== 'b' && link) link.remove();
+        var cr = document.getElementById('td-cr-css');
+        if (d === 'b' && cr) cr.remove();
+        else if (d === 'a' && !cr && document.readyState !== 'loading') {
+            cr = document.createElement('link'); cr.id = 'td-cr-css'; cr.rel = 'stylesheet'; cr.href = '/control-room.css';
+            document.head.appendChild(cr);
+        }
+        return d;
+    }
+    var qd = /[?&]design=([ab])\b/.exec(location.search);
+    var design = applyDesign(qd ? qd[1] : readPref('td-design'));
+    // Design A is the "control room" look: control-room.css on top of app.css. Written while the page head is
+    // still being read, so the page is never drawn in the old look first.
+    if (design === 'a' && document.readyState === 'loading' && !document.getElementById('td-cr-css')) document.write('<link rel="stylesheet" id="td-cr-css" href="/control-room.css">');
+    window.TowerDesk = window.TowerDesk || {};
+    window.TowerDesk.design = design;
+
+    // ----- Redrawing without losing the user's place -----
+    // The page redraws parts of itself every few seconds. Writing innerHTML replaces every element
+    // inside, so the keyboard focus would drop to the page and scrolled boxes would jump back.
+    // setHtml() skips the write when the HTML is the same as last time. When it changed, it finds
+    // the element that had the focus in the new HTML (by its first data-* attribute, its id or its
+    // link) and focuses it again, and puts scrolled boxes back where they were.
+    var FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+    function focusKeyIn(box) {
+        var a = document.activeElement;
+        if (!a || a === box || !box.contains(a)) return null;
+        for (var i = 0; i < a.attributes.length; i++) {
+            var at = a.attributes[i];
+            if (at.name.indexOf('data-') === 0 && at.value) return { name: at.name, value: at.value };
+        }
+        if (a.id) return { name: 'id', value: a.id };
+        if (a.getAttribute('href')) return { name: 'href', value: a.getAttribute('href') };
+        return { index: Array.prototype.indexOf.call(box.querySelectorAll(FOCUSABLE), a) };
+    }
+    function findKeyIn(box, key) {
+        if (key.index !== undefined) return key.index < 0 ? null : box.querySelectorAll(FOCUSABLE)[key.index] || null;
+        var list = box.querySelectorAll('[' + key.name + ']');
+        for (var i = 0; i < list.length; i++) if (list[i].getAttribute(key.name) === key.value) return list[i];
+        return null;
+    }
+    // Scrolled boxes inside are told apart by tag + class and how many came before with the same.
+    function scrollMarks(box, put) {
+        var count = {}, all = box.getElementsByTagName('*'), marks = [];
+        for (var i = 0; i < all.length; i++) {
+            var k = all[i].tagName + '.' + all[i].getAttribute('class');
+            count[k] = (count[k] || 0) + 1;
+            if (put) { var m = put[k + '#' + count[k]]; if (m) { all[i].scrollTop = m.top; all[i].scrollLeft = m.left; } }
+            else if (all[i].scrollTop || all[i].scrollLeft) marks.push({ id: k + '#' + count[k], top: all[i].scrollTop, left: all[i].scrollLeft });
+        }
+        return marks;
+    }
+    window.TowerDesk.setHtml = function setHtml(box, html) {
+        if (!box || box._html === html) return false;
+        var key = focusKeyIn(box), marks = scrollMarks(box), top = box.scrollTop, left = box.scrollLeft;
+        box.innerHTML = html;
+        box._html = html;
+        if (marks.length) { var put = {}; marks.forEach(function (m) { put[m.id] = m; }); scrollMarks(box, put); }
+        box.scrollTop = top; box.scrollLeft = left;
+        if (key) { var again = findKeyIn(box, key); if (again && again.focus) again.focus({ preventScroll: true }); }
+        return true;
+    };
+
+
     // ----- Language / direction -----
     function applyLang(lang) {
         lang = lang === 'ar' ? 'ar' : 'en';
@@ -48,12 +124,15 @@
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>',
         menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        pulse: '<circle cx="12" cy="12" r="9"/><path d="M6.5 12h2.5l1.5-3.5 3 7 1.5-3.5h2.5"/>',
+        speed: '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.2"/>',
+        search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
         topology: '<rect x="9" y="2.5" width="6" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.2"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.2"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/>'
     };
     var NAV_ICON = {
         '/': 'overview', '/monitoring': 'monitoring', '/topology': 'topology', '/map': 'map', '/alerts': 'alerts',
         '/remote': 'remote', '/add-device': 'add', '/sas': 'users', '/plans': 'plans',
-        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket'
+        '/vouchers': 'voucher', '/billing': 'billing', '/invoices': 'invoice', '/tickets': 'ticket', '/finance': 'billing', '/provision': 'remote', '/cisco-setup': 'remote', '/speedcheck': 'speed', '/servicecheck': 'pulse'
     };
     window.TowerDesk = window.TowerDesk || {};
     window.TowerDesk.icon = function (name) { return ICONS[name] ? svgIcon(ICONS[name]) : ''; };
@@ -81,15 +160,39 @@
         if (bell) { bell.innerHTML = svgIcon(ICONS.bell); bell.classList.add('icon-btn'); }
     }
 
-    // Pages added after the sidebar markup was written are linked from here, so the thirteen page
-    // files do not each need editing.
-    function addNavLinks() {
-        var after = document.querySelector('.nav-section a[href="/monitoring"]');
-        if (!after || document.querySelector('.nav-section a[href="/topology"]')) return;
-        var li = document.createElement('li');
-        li.innerHTML = '<a href="/topology"><span class="nav-icon" aria-hidden="true"></span>Topology</a>';
-        after.parentNode.parentNode.insertBefore(li, after.parentNode.nextSibling);
+    // ----- The side menu and the top bar, the same on every page -----
+    // Pages carry an empty <aside class="sidebar"> and a top bar with only the bell and the avatar; the menu is
+    // built here from one list, so a new page is added in one place. Old pages that are no longer in the menu
+    // (map, remote, plans, vouchers, billing, invoices, tickets) stay reachable by their address.
+    var NAV = [
+        { title: 'Network', links: [['/', 'Overview'], ['/monitoring', 'Monitoring'], ['/topology', 'Topology'], ['/alerts', 'Alerts'], ['/speedcheck', 'Speed check'], ['/servicecheck', 'Is it down?'], ['/add-device', 'Add Device'], ['/provision', 'Set up a device'], ['/cisco-setup', 'Set up a Cisco switch']] },
+        { title: 'Customers', links: [['/sas', 'SAS'], ['/finance', 'Finance']] }
+    ];
+    function renderFrame() {
+        var side = document.querySelector('aside.sidebar');
+        if (side && !side.querySelector('nav')) {
+            side.innerHTML = '<div class="brand">Tower<span class="mark">Desk</span></div>' +
+                '<nav aria-label="Main">' + NAV.map(function (sec) {
+                    return '<div class="nav-section"><h4>' + sec.title + '</h4><ul>' + sec.links.map(function (l) {
+                        return '<li><a href="' + l[0] + '"><span class="nav-icon" aria-hidden="true"></span>' + l[1] + '</a></li>';
+                    }).join('') + '</ul></div>';
+                }).join('') + '</nav>' +
+                '<div class="user-card"><div class="user-info"><div class="avatar-sm" aria-hidden="true">TD</div><div><div class="user-name">TowerDesk</div><div class="user-role"></div></div></div>' +
+                '<div class="user-actions"><a class="nav-link-btn" href="/settings"><span class="nav-icon" aria-hidden="true"></span>Settings</a>' +
+                '<button class="nav-link-btn" type="button"><span class="nav-icon" aria-hidden="true"></span>Sign Out</button></div></div>';
+        }
+        // The org and plan "dropdowns" in old page markup did nothing: they are not shown.
+        var left = document.querySelector('.topbar > .left');
+        if (left) left.parentNode.removeChild(left);
     }
+
+    // A page can bring its own Arabic words: TowerDesk.addArabic({ 'English': 'عربي' }). They are kept here until
+    // /i18n.js loads (it merges them), or merged straight away if it is already loaded.
+    window.TowerDesk.addArabic = function (dict) {
+        var x = window.TowerDesk.arExtra = window.TowerDesk.arExtra || {};
+        Object.keys(dict || {}).forEach(function (k) { x[k] = dict[k]; });
+        if (window.TowerDesk.i18n && window.TowerDesk.i18n.merge) window.TowerDesk.i18n.merge(dict);
+    };
 
     // Arabic interface text lives in /i18n.js and is fetched only when Arabic is chosen.
     function translate() {
@@ -104,7 +207,7 @@
 
     function init() {
         var body = document.body;
-        addNavLinks();
+        renderFrame();
         applyIcons();
         var sidebar = document.querySelector('.sidebar');
         var topbar = document.querySelector('.topbar');
@@ -128,6 +231,17 @@
                 topbar.appendChild(right);
             }
 
+            // Language, data, light/dark and design live in Settings (a card with id td-prefs). On other pages they are
+            // still built but not shown, so the lab and demo banners below keep working everywhere.
+            var prefs = document.getElementById('td-prefs') || document.createElement('div');
+            var field = function (label, el) {
+                var row = document.createElement('div');
+                row.className = 'pref-row';
+                row.innerHTML = '<span class="pref-label">' + label + '</span>';
+                row.appendChild(el);
+                prefs.appendChild(row);
+            };
+
             // Language selector
             var lang = document.createElement('select');
             lang.id = 'language-selector';
@@ -140,7 +254,19 @@
                 writePref('lang', lang.value);
                 translate();
             });
-            right.insertBefore(lang, right.firstChild);
+
+            // Design switch, right next to the language selector
+            var designSel = document.createElement('select');
+            designSel.id = 'design-selector';
+            designSel.className = 'lang-select design-select';
+            designSel.setAttribute('aria-label', 'Design');
+            designSel.title = 'Try a different look (for testing)';
+            designSel.innerHTML = Object.keys(DESIGNS).map(function (k) { return '<option value="' + k + '">' + DESIGNS[k] + '</option>'; }).join('');
+            designSel.value = design;
+            designSel.addEventListener('change', function () {
+                writePref('td-design', designSel.value);
+                applyDesign(designSel.value);
+            });
 
             // Theme toggle
             var themeBtn = document.createElement('button');
@@ -159,26 +285,98 @@
                 writePref('theme', next);
                 syncThemeBtn();
             });
-            right.insertBefore(themeBtn, lang.nextSibling);
 
-            // Real data / demo data switch, next to the language selector
+            // Real data / Demo data / Lab data, next to the language selector. Real and Demo work as before. Lab data goes to a
+            // second TowerDesk (its own data folder, this computer only) that is started when you choose it.
+            var modeWrap = document.createElement('div');
+            modeWrap.className = 'mode-wrap';
             var demoBtn = document.createElement('button');
             demoBtn.type = 'button';
             demoBtn.id = 'demo-toggle';
             demoBtn.className = 'demo-toggle' + (DEMO_ON ? ' is-demo' : '');
-            demoBtn.setAttribute('aria-pressed', DEMO_ON ? 'true' : 'false');
-            demoBtn.innerHTML = '<span class="demo-dot" aria-hidden="true"></span><span class="demo-label"></span>';
-            demoBtn.querySelector('.demo-label').textContent = DEMO_ON ? 'Demo data' : 'Real data';
-            demoBtn.title = DEMO_ON ? 'Showing a sample tower. Click to go back to your real data.' : 'Showing your real data. Click to switch to a sample tower for testing.';
-            demoBtn.addEventListener('click', function () {
-                writePref('td-demo', DEMO_ON ? '0' : '1');
+            demoBtn.setAttribute('aria-haspopup', 'true');
+            demoBtn.setAttribute('aria-expanded', 'false');
+            demoBtn.innerHTML = '<span class="demo-dot" aria-hidden="true"></span><span class="demo-label"></span><span class="mode-caret" aria-hidden="true">▾</span>';
+            var MODE_TEXT = { real: 'Real data', demo: 'Demo data', lab: 'Lab data' };
+            var MODE_HINT = { real: 'Your real towers and devices.', demo: 'A sample tower for trying the screens. Changes nothing.', lab: 'Your test lab (for example GNS3): its own devices and data, never your real ones.' };
+            var curMode = DEMO_ON ? 'demo' : 'real';
+            var modeMenu = document.createElement('div');
+            modeMenu.className = 'mode-menu'; modeMenu.setAttribute('role', 'menu'); modeMenu.hidden = true;
+            function drawMenu(noteText) {
+                modeMenu.innerHTML = ['real', 'demo', 'lab'].map(function (m) {
+                    return '<button type="button" role="menuitemradio" aria-checked="' + (m === curMode) + '" class="mode-item mode-' + m + (m === curMode ? ' on' : '') + '" data-mode="' + m + '"><span class="mode-name">' + MODE_TEXT[m] + '</span><span class="mode-hint">' + MODE_HINT[m] + '</span></button>';
+                }).join('') + '<p class="mode-note" id="mode-note" role="status">' + (noteText || '') + '</p>';
+            }
+            function setLabel() {
+                demoBtn.querySelector('.demo-label').textContent = MODE_TEXT[curMode];
+                demoBtn.classList.toggle('is-demo', curMode === 'demo');
+                demoBtn.classList.toggle('is-lab', curMode === 'lab');
+                demoBtn.title = MODE_HINT[curMode] + ' Click to change.';
+                window.TowerDesk.mode = curMode;
+                if (translateFn) translateFn();
+            }
+            var translateFn = null;
+            drawMenu(); setLabel();
+            modeWrap.appendChild(demoBtn); modeWrap.appendChild(modeMenu);
+            field('Data', modeWrap);
+            field('Language', lang);
+            field('Light or dark', themeBtn);
+            field('Design', designSel);
+            translateFn = translate;
+            function closeMenu() { modeMenu.hidden = true; demoBtn.setAttribute('aria-expanded', 'false'); }
+            demoBtn.addEventListener('click', function (e) { e.stopPropagation(); modeMenu.hidden = !modeMenu.hidden; demoBtn.setAttribute('aria-expanded', String(!modeMenu.hidden)); if (!modeMenu.hidden) drawMenu(); if (window.TowerDesk.i18n) window.TowerDesk.i18n.apply(root.lang); });
+            document.addEventListener('click', function (e) { if (!modeWrap.contains(e.target)) closeMenu(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+            var labInfo = { isLab: false, mainUrl: null };
+            function modeNote(t) { var n = document.getElementById('mode-note'); if (n) n.textContent = t || ''; if (window.TowerDesk.i18n) window.TowerDesk.i18n.apply(root.lang); }
+            function toMain(demo) {
+                var base = labInfo.mainUrl || 'http://localhost:3000';
+                var u = new URL(location.pathname + location.search, base);
+                if (demo) u.searchParams.set('demo', '1'); else u.searchParams.delete('demo');
+                location.href = u.toString();
+            }
+            function startLab() {
+                modeNote('Starting the lab…');
+                fetch('/api/lab/start', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+                    if (j.error) { modeNote(j.error); return; }
+                    var tries = 0;
+                    (function wait() {
+                        fetch('/api/lab').then(function (r) { return r.json(); }).then(function (st) {
+                            if (st.ready) { var u = new URL(location.pathname + location.search, st.url); u.searchParams.delete('demo'); location.href = u.toString(); return; }
+                            if (st.blocked) { modeNote(st.blocked); return; }
+                            if (++tries > 45) { modeNote('The lab did not start. Check its folder and port in Settings.'); return; }
+                            setTimeout(wait, 1000);
+                        }).catch(function () { modeNote('Could not reach TowerDesk.'); });
+                    })();
+                }).catch(function () { modeNote('Could not start the lab.'); });
+            }
+            modeMenu.addEventListener('click', function (e) {
+                var it = e.target.closest('[data-mode]');
+                if (!it) return;
+                var m = it.dataset.mode;
+                if (m === curMode) { closeMenu(); return; }
+                if (m === 'lab') { startLab(); return; }
+                if (labInfo.isLab) { writePref('td-demo', m === 'demo' ? '1' : '0'); toMain(m === 'demo'); return; }
+                writePref('td-demo', m === 'demo' ? '1' : '0');
                 var u = new URL(location.href);
-                // Going to demo also says so in the address (a fallback if the browser cannot
-                // remember it); going back to real removes it so the page cannot stay in demo.
-                if (DEMO_ON) u.searchParams.delete('demo'); else u.searchParams.set('demo', '1');
+                // Demo also says so in the address (a fallback if the browser cannot remember it); Real removes it.
+                if (m === 'demo') u.searchParams.set('demo', '1'); else u.searchParams.delete('demo');
                 location.replace(u.toString());
             });
-            right.insertBefore(demoBtn, right.firstChild);
+            // The lab copy says so on every page, in the button and in a banner (it is a different process, so it tells us itself).
+            if (window.fetch) fetch('/api/session').then(function (r) { return r.json(); }).then(function (sess) {
+                if (!sess || !sess.lab) return;
+                labInfo = { isLab: true, mainUrl: sess.mainUrl };
+                curMode = 'lab'; DEMO_ON = false; drawMenu(); setLabel();
+                var mainEl2 = document.querySelector('.main');
+                if (mainEl2 && !document.querySelector('.lab-banner')) {
+                    var lb = document.createElement('div');
+                    lb.className = 'lab-banner'; lb.setAttribute('role', 'status');
+                    lb.textContent = 'Lab data: your test lab, with its own devices and data. Nothing here touches your real towers.';
+                    mainEl2.insertBefore(lb, mainEl2.firstChild);
+                    if (window.TowerDesk.i18n) window.TowerDesk.i18n.apply(root.lang);
+                }
+            });
 
             // While demo is on, say so on every page so it can never be mistaken for real data.
             // (The header is fixed to the top, so the notice goes first inside the page content.)
@@ -232,6 +430,23 @@
                     if (mq.matches) setOpen(false);
                 });
             }
+        }
+
+        // Who is signed in and what they may do. The server enforces it; this only hides what would be refused.
+        if (window.fetch) {
+            window.TowerDesk.session = fetch('/api/session').then(function (r) { return r.json(); }).then(function (s) {
+                var role = s.role || 'admin';
+                document.documentElement.setAttribute('data-role', role);
+                var hide = function (sel) { Array.prototype.forEach.call(document.querySelectorAll(sel), function (a) { var li = a.closest('li'); (li || a).hidden = true; }); };
+                if (role !== 'admin') hide('a[href="/settings"], a[href="/finance"]');
+                if (role === 'viewer') hide('a[href="/add-device"], a[href="/provision"]');
+                window.TowerDesk.role = role;
+                var roleEl = document.querySelector('.user-card .user-role');
+                if (roleEl) roleEl.textContent = { admin: 'Admin', tech: 'Technician', viewer: 'Viewer' }[role] || '';
+                // Quick search (Ctrl+K) on every page except the sign-in page.
+                if (location.pathname !== '/login' && !document.getElementById('td-qs')) { var qs = document.createElement('script'); qs.id = 'td-qs'; qs.src = '/quick-search.js'; document.head.appendChild(qs); }
+                return s;
+            }).catch(function () { return { role: 'admin' }; });
         }
 
         // Sign Out (only meaningful once a login has been configured on the server).
@@ -292,7 +507,7 @@
             wrap.setAttribute('tabindex', '0');
             wrap.setAttribute('role', 'region');
             var card = wrap.closest('.card');
-            var heading = card && card.querySelector('.card-header h3');
+            var heading = card && card.querySelector('.card-header h2, .card-header h3');
             wrap.setAttribute('aria-label', heading ? heading.textContent.trim() : 'Table');
         });
     }
@@ -454,30 +669,53 @@
             .then(function () { box.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); });
     });
 
-    window.TowerDesk.inlineConfirm = function (button, question) {
+    // "Are you sure?" as a small dialog in the middle of the page. Resolves true or false.
+    // o: { title, text (a sentence under the title), yes (button label), no, danger (a removal), returnTo (element) }.
+    // Escape, the backdrop and the No button all mean no. Focus starts on No and returns to the button that asked.
+    window.TowerDesk.confirm = function (o) {
+        o = o || {};
         return new Promise(function (resolve) {
-            var box = document.createElement('span');
-            box.className = 'inline-confirm';
-            box.setAttribute('role', 'group');
-            box.innerHTML = '<span class="inline-confirm-q"></span>' +
-                '<button type="button" class="btn-danger btn-sm" data-answer="yes">Yes</button>' +
-                '<button type="button" class="btn-secondary btn-sm" data-answer="no">No</button>';
-            box.querySelector('.inline-confirm-q').textContent = question || 'Are you sure?';
-            button.hidden = true;
-            button.parentNode.insertBefore(box, button.nextSibling);
+            if (document.getElementById('td-confirm')) { resolve(false); return; } // one question at a time
+            var back = o.returnTo || document.activeElement;
+            var el = document.createElement('div');
+            el.className = 'modal-overlay td-confirm';
+            el.id = 'td-confirm';
+            el.style.display = 'flex';
+            el.innerHTML = '<div class="modal td-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="td-confirm-title"' + (o.text ? ' aria-describedby="td-confirm-text"' : '') + '>' +
+                '<div class="td-confirm-icon' + (o.danger ? ' danger' : '') + '" aria-hidden="true">' + (o.danger ? '!' : '?') + '</div>' +
+                '<div class="td-confirm-main"><h3 id="td-confirm-title"></h3>' + (o.text ? '<p class="muted" id="td-confirm-text"></p>' : '') + '</div>' +
+                '<div class="td-confirm-actions"><button type="button" class="btn-secondary" data-answer="no"></button>' +
+                '<button type="button" class="' + (o.danger ? 'btn-danger' : 'btn-primary') + '" data-answer="yes"></button></div></div>';
+            el.querySelector('#td-confirm-title').textContent = o.title || 'Are you sure?';
+            if (o.text) el.querySelector('#td-confirm-text').textContent = o.text;
+            var no = el.querySelector('[data-answer="no"]'), yes = el.querySelector('[data-answer="yes"]');
+            yes.textContent = o.yes || 'Yes';
+            no.textContent = o.no || (o.yes ? 'Cancel' : 'No');
+            document.body.appendChild(el);
             var done = function (answer) {
-                clearTimeout(timer);
-                box.remove();
-                button.hidden = false;
+                document.removeEventListener('keydown', onKey, true);
+                el.remove();
+                if (back && back.focus && document.contains(back)) back.focus();
                 resolve(answer);
             };
-            var timer = setTimeout(function () { done(false); }, 10000);
-            box.addEventListener('click', function (e) {
+            var onKey = function (e) {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+                else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === no ? yes : no).focus(); } // only two things to reach
+            };
+            document.addEventListener('keydown', onKey, true);
+            el.addEventListener('click', function (e) {
                 var b = e.target.closest('button[data-answer]');
                 if (b) done(b.dataset.answer === 'yes');
+                else if (e.target === el) done(false);
             });
-            box.querySelector('[data-answer="no"]').focus();
+            no.focus();
         });
+    };
+    // The older name, used all over the app: inlineConfirm(button, question, { text, yes, danger }).
+    window.TowerDesk.inlineConfirm = function (button, question, opts) {
+        var o = { title: question, returnTo: button };
+        Object.keys(opts || {}).forEach(function (k) { o[k] = opts[k]; });
+        return window.TowerDesk.confirm(o);
     };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

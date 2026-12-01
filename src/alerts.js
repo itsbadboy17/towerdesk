@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'alerts.json');
 const KEEP_RESOLVED = 200;
@@ -28,10 +28,7 @@ function save() {
   const open = list.filter((a) => !a.resolvedAt);
   const resolved = list.filter((a) => a.resolvedAt).slice(0, KEEP_RESOLVED);
   alerts = open.concat(resolved).sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(alerts, null, 2));
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, alerts);
 }
 
 function findOpen(deviceId, kind) {
@@ -40,6 +37,8 @@ function findOpen(deviceId, kind) {
 
 function open(device, kind, severity, message) {
   if (findOpen(device.id, kind)) return null;
+  // Planned work on this device or its site: no alert, no message.
+  try { if (require('./maintenance').isMuted(device)) return null; } catch (e) { /* maintenance is optional */ }
   const a = {
     id: 'alr-' + crypto.randomBytes(5).toString('hex'),
     deviceId: device.id,
@@ -54,6 +53,7 @@ function open(device, kind, severity, message) {
   };
   load().unshift(a);
   save();
+  try { require('./notify').alertOpened(a); } catch (e) { /* messages never block monitoring */ }
   return a;
 }
 
@@ -65,6 +65,7 @@ function resolve(deviceId, kind, note) {
     // would otherwise fill the history with "down" entries that say nothing about the network.
     alerts = load().filter((x) => x !== a);
     save();
+    try { require('./notify').alertResolved(a); } catch (e) { /* see above */ }
     return a;
   }
   a.resolvedAt = new Date().toISOString();
@@ -101,6 +102,23 @@ function evaluate(device, { online, downStreak, recentLatencies }) {
   }
 }
 
+// A condition another module judges (power supplies, temperature: src/health.js). Opens the alert,
+// or changes its severity when it got worse or better; the message is only rewritten with a change
+// of severity, so a temperature moving by a degree does not rewrite the file every minute.
+function setCondition(device, kind, severity, message) {
+  const a = findOpen(device.id, kind);
+  if (!a) return open(device, kind, severity, message);
+  if (a.severity === severity) return a;
+  const worse = severity === 'critical';
+  a.severity = severity;
+  a.message = message;
+  if (worse) a.acknowledgedAt = null; // it got worse: worth a fresh look
+  save();
+  if (worse) { try { require('./notify').alertOpened(a); } catch (e) { /* messages never block monitoring */ } }
+  return a;
+}
+function clearCondition(deviceId, kind, note) { return resolve(deviceId, kind, note); }
+
 // Device removed from TowerDesk: close its alerts.
 function forgetDevice(deviceId) {
   let changed = false;
@@ -127,6 +145,9 @@ function acknowledge(id) {
 // Old offline entries saved before this rule are hidden too.
 function visible() { return load().filter((a) => !(a.kind === 'offline' && a.resolvedAt)); }
 
+// Every alert kept, open and closed (the daily summary counts yesterday's outages from them).
+function all() { return load().slice(); }
+
 function list() {
   return visible().slice(0, 100);
 }
@@ -144,4 +165,4 @@ function summary() {
   };
 }
 
-module.exports = { evaluate, networkUnreachable, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };
+module.exports = { all, evaluate, networkUnreachable, setCondition, clearCondition, OFFLINE_CONFIRM, forgetDevice, acknowledge, list, summary, LATENCY_WARN_MS };

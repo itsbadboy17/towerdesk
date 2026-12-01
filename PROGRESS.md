@@ -163,3 +163,119 @@
 - Device card: Connection box + POST /api/devices/:id/connect (optional "save as default"); Enable SNMP removed (read-only).
 - Advisor: channel finder, change history with go back, progress/error boxes.
 - Topology: plain-language site/diagram wording, select all in card, row click.
+
+## Features branch (uncommitted to main): staff, messages, finance, switches, wizard, designs
+Dependencies: none added. Telegram sending is the only new internet use and is off until a bot is configured.
+- Staff accounts (src/auth.js, public/staff.js): admin / technician / viewer; roles enforced server-side (canAccess), UI hides what a role cannot use. First account can only be created from the PC itself.
+- Outage impact (public/impact-model.js): what is behind a device (link diagram parents) and the customers on it; shown in Needs attention, status report and alerts.
+- Maintenance windows (src/maintenance.js): mute alerts and messages for a device or site for a set time.
+- Messages (src/notify.js, public/messages-model.js): Telegram bot (token encrypted at rest, never returned), status report, "Tell customers" with per-customer WhatsApp links (nothing is auto-sent on WhatsApp).
+- Neighbours (src/neighbors.js): MikroTik neighbour discovery, LLDP, CDP, ARP, MAC table over SNMP or the MikroTik API; suggestions for "gets its internet from"; scheduled scan every 6 h logs changes.
+- Switch ports (snmp.readSwitchPorts, metrics.portList): Cisco Catalyst / MikroTik switches, Ports tab with link state, speed, traffic, devices behind each port, who is plugged in. New device type "switch".
+- Guided Add Device: replaced by the 3-step "Add a device" flow (see "Add Device redesign" below).
+- Finance (src/finance.js, public/finance-model.js, finance.html): estimates from plan prices x active subscribers, renewals, reminders, costs, daily trend. Admin only.
+- Quick search (Ctrl+K), device notes.
+- Design switcher next to the language selector: Design A (default) and Design B "Blueprint" (public/design-b.css, loaded only when chosen).
+- Fixed: Topology site cards showed NaN; app.css symbols were corrupted by an encoding slip (repaired).
+Not done: the phone app (left out on purpose); airOS radios cannot report neighbours; Arabic covers the main new labels only; QA suite not run.
+## Set up a radio (features branch)
+- public/provision-model.js: templates (sector, customer radio, PtP master/slave), strict validation, airOS key mapping, MikroTik command preview.
+- src/provision.js + airos-ssh.changeKeys: plan is READ-ONLY; apply is OFF by default (Settings > Radio setup, admin). Apply = copy + on-radio undo timer first, then write only existing allowed keys, verify, roll back on mismatch; Keep saves, Undo restores.
+- Never invents a setting the radio lacks; the admin password and other keys are not on the allowed list. Typed passwords are not stored; held in memory only during the undo window.
+- UNVERIFIED on real hardware: the airOS key names (radio.1.mode, aaa.1.wpa.psk, ...) come from knowledge of system.cfg, not from the owner's radios (they were unreachable when checked). Test on a spare radio before switching writing on.
+- MikroTik: preview only. Planned next: reach a router that has no IP by its MAC through another MikroTik (SSH + /tool mac-telnet, fixed script), then add it and continue to setup.
+## Reach a MikroTik by MAC through another MikroTik (features branch)
+- public/macreach-model.js: validation + the fixed command script (+ revert script). Every address/route/firewall rule TowerDesk adds carries the comment "TowerDesk setup".
+- src/transports/mikrotik-mac.js: prompt-driven driver: SSH to the relay, /tool mac-telnet <mac>, login, type the commands, wait for the prompt each time; handles unreachable MAC, missing tool, wrong factory login, forced password change, refused commands, silent routers.
+- src/macreach.js: plan (read-only: asks the relay over the API whether it sees the MAC and whether the address is taken) and apply (same admin "allow writing" switch as Set up a radio; verifies the new router on its API; removes what it added if that fails).
+- UNVERIFIED on real hardware: RouterOS prompt/banner text and the exact mac-telnet behaviour across versions. Tested only against a fake router (25 checks).
+- Needs: relay = a MikroTik added with the API and with SSH enabled; new router on the same switch/VLAN.
+- Topology "seen, not added": a MikroTik with no IP gets a "Set up by MAC" button (real-data mode).
+## GNS3 lab and what testing against it found (features branch)
+- lab/: scripts to rebuild the GNS3 test network (MikroTik CHR + Cisco IOU L2 from the user's own GNS3 VM). See lab/README.md.
+- Neighbours: with devices on one wire (bridges), neighbour discovery alone cannot show the order; the tree is now rebuilt from MAC tables
+  (gateway-facing port per switch/bridge; the closest device that has another below it). Devices with several addresses are matched by name.
+  Verified on the lab: Gateway > Master > Slave > Cisco-SW > Sector1..3 (all "high").
+- Reach by MAC: verified on the lab through Sector1 to an untouched CHR (address, API, name, new password; verified over the API).
+  Found and fixed: a brand-new RouterOS asks "see the software license? [Y/n]" and then forces a new password at first login.
+- scripts/mock-sas4.js: pretend SAS 4 server (60 subscribers) for testing finance, notices and the SAS page.
+- Not tested on a real device: Set up a radio (Ubiquiti), and any real tower hardware.
+## Lab data mode (features branch)
+- Top-bar switch is now a menu: Real data / Demo data / Lab data. Lab data starts (if needed) and opens a SECOND TowerDesk (src/lab.js):
+  own data folder (never the real one), own port (default 3001), localhost only, marked TOWERDESK_LAB=1 so every page shows a banner.
+  It also starts the pretend SAS (scripts/mock-sas4.js) unless switched off. Settings > Lab data (admin): folder, port, start/stop.
+- Port safety: a TowerDesk on the lab port that does not say it is the lab is never opened as lab data.
+- Tested: test/lab.js (11 checks) and by hand: Real > Lab > Real in the browser against the GNS3 lab.
+## Scan neighbours now connects the devices (features branch)
+- After "Scan neighbours" (and the 6-hourly scan) devices are connected automatically to what their neighbours show, closest to the internet first. A device whose parent was set by hand (or before this existed) is never moved; only empty ones and ones TowerDesk connected itself (`parentSource: 'auto'`). Switch: "Connect automatically" next to the scan button (`/api/neighbors/settings`). Changes are written to Recent changes.
+- Selecting a device shows "Interfaces and what they connect to": each interface, link state, the device on the other end, that device's port, and whether it leads towards the internet or below. Built in `analyse().ports` from neighbour rows and MAC tables (MikroTik `interface-name` is now read as the neighbour's port). No new dependency.
+- Tested: test/neighbors.js (ports, autoConnect, setting) and by hand on the GNS3 lab (Gateway > Master > Slave > Cisco-SW > Sector1/2/HRINS-New, with ports).
+
+## Set up a device, step by step (features branch)
+- "Set up a radio" is now "Set up a device" (page /provision, nav, quick search; the Settings card is "Device setup"). One step at a time: step 1 asks what is being set up (new MikroTik with no IP / sector / customer radio / PtP master / PtP slave) and the steps after it depend on the answer (`provisionModel.flow`). Next checks a step before moving on; the step chips are markers, not buttons (owner: no jumping between steps).
+- New MikroTik: choose the MikroTik it is plugged in next to, then choose the new router from what that MikroTik sees right now (`POST /api/macreach/look` > `macreach.look`, read-only). Nobody has to find or type a MAC address (typing one stays as a fallback under "It is not in the list"). Devices already in TowerDesk (matched by address or MAC, never by name: every new MikroTik is called "MikroTik") and non-MikroTiks are listed but cannot be chosen. The new router's own port that faces the relay prefills "Port that faces the switch".
+- `neighbors.ownerIndex` was extracted from `analyse` (no behaviour change) and is shared by both; MikroTik neighbour rows now keep `board` and `version`. No new dependency.
+- Tested: test/provision.js (flow), test/macreach.js (candidates, facingPort, look), test/neighbors.js (ownerIndex); by hand on the GNS3 lab: Slave listed a brand-new CHR by itself and the preview reached "Run it" (not run).
+- GNS3 lab: the GNS3 VM has no KVM on this PC, so both MikroTik templates now carry `-machine accel=tcg` (a new MikroTik node starts). See lab/README.md.
+
+## The owner's five ideas: measure-only speed check, Is it down?, power and temperature, Cisco switch setup (features branch)
+- Built in parallel: the main session did the speed check; three agents each owned their own files (Is it down?, health, Cisco); the main session wired routes, menu, admin rules and tests and reviewed each.
+- Speed check: no expected speeds or verdicts; every downloaded path is "✓ Measured" (amber only for failed / not from its path); PC / router icons (clock for hourly) in the From column; status lines removed from the tiles. Fix: a check's time comes from the module clock.
+- Is it down? (/servicecheck): 15 services, DNS + HTTPS on two addresses each (working if either answers), Discord and Cloudflare-Iraq status feeds, Downdetector links; only on "Check now"; last 50 kept. Telegram shows "not reachable" (banned in Iraq at the moment); kept on purpose (owner).
+- Power and temperature (src/health.js): MikroTik /system/health (ROS 6 and 7), SNMP MIKROTIK-MIB gauges, Cisco envmon, ENTITY-SENSOR, airOS/Mimosa temperature; warning 70 °C / critical 85 °C (editable in Settings), 3 °C hysteresis, two readings in a row; PSU down = warning, none up = critical (switchable). Shows on the device card, Monitoring, Overview and as alerts/Telegram. Read about once a minute, after the other reads, with a short timeout.
+- Cisco switch setup (/cisco-setup, admin): network (SSH/Telnet) or console cable (COM port through a PowerShell SerialPort relay, no new dependency); detects silent / booting / loader / initial dialog / login / enable / ready; reads model, ports, VLAN 1 IP, snooping; config: upstream ports trusted for DHCP snooping, VLAN 1 IP + gateway, option 82 off, optional SNMP + monitoring; preview, apply line by line (stops at the first refusal), write memory only when confirmed; writing needs the write switch.
+- Design checker findings fixed: side stripes on the device card, a moving bar on backhaul cards that did not follow real traffic (now still), h1→h3 jumps on Monitoring, 10.9 px labels on the phone Overview. One false alarm ignored for dashboard.html only (segmented control).
+- Tested: npm test (all, incl. new test/servicecheck.js, test/health.js, test/ciscosetup.js); browser on the lab app. Not on real gear yet: health on real MikroTik/Cisco, Cisco setup on a real or GNS3 switch, a real console cable.
+
+## Speed check: every hour, backups, service status, roomier page (features branch)
+- Every hour: "Check every hour…" (owner picks this computer or the main router; a short checklist before leaving the PC). TowerDesk itself runs a check at 1:00, 2:00 … (once per hour, catches up within the hour if busy or just started, carries on after a restart) until Stop. While on, Windows is kept from sleeping by a small PowerShell child calling SetThreadExecutionState (src/keepawake.js, no new dependency; it ends with TowerDesk). An hour that fails is kept with its reason. History now holds 1000 runs (~6 weeks hourly); the page loads 50 plus one day.
+- Hour by hour: one row per hour for a chosen day (‹ day ›), a column per path with a small bar against that path's best hour, gaps shown as "no check in this hour".
+- Backups: up to 4 more test files per path (another address/IP); a run tries the main file and then the backups in order, laptop and router mode, and the tile says which backup answered.
+- Service status: each check also reads the official status feeds (Google Cloud incidents; Akamai Content/Edge Delivery and Edge DNS; Cloudflare's six Iraqi data centres) and shows it on each tile with a Downdetector link. Downdetector itself cannot be read by a program (403), and its worldwide "partially degraded" line is ignored on purpose (always on somewhere).
+- Fixes: Settings now shows the saved values at once (it used to show old ones until the page's background reload, which waits on the PPPoE check); "Use the suggested file" shows whenever the file is cleared or changed, and no longer sits inside the label. Wider page edges, roomier cards, bigger tiles.
+- Tested: npm test (fake clock, fake feeds, fallback order); browser on the lab app: hourly start/stop (helper process starts and ends), settings save/reopen, a real laptop check with status lines.
+
+## SNMP setup, device card redesign, speed check safe mode and redesign (features branch)
+- SNMP: when connecting with SNMP fails, the card checks the device (`src/snmpsetup.js`, POST /api/devices/:id/snmp/check|plan|setup). MikroTik with SNMP off: offers "Set up SNMP" (adds a read-only community named td+random, switches SNMP on, verifies with a real SNMP read, then moves the device to SNMP; the community never reaches the page or logs). SNMP on: "I know the community" or "Set up a new one". airOS: points to the radio's Services → SNMP Agent page. A device already read over SNMP: "TowerDesk already reads this device over SNMP". Behind the write switch, with a preview. Lab: setup run on MikroTik .2, verified and switched.
+- Device card (every kind): brand · model · firmware on the top line, compact segmented connection chooser, Address/Brand/Role/Firmware list removed, small notes ("+ Add a note" / 2 lines + Edit), "More readings" gone (readings next to Live; Avg latency, Uptime %, Up for dropped), click an interface (ether1, bridge…) to see its own graph.
+- Speed check router mode now changes the router only inside RouterOS SAFE MODE over SSH (`src/transports/mikrotik-safe.js`), kept open for the whole test and left with Ctrl+D, which undoes everything. If the router stops answering, RouterOS undoes it by itself and the page says so in a red box. Lab (Master, 6.49): found that the safe prompt is `[admin@Master] <SAFE>` (no ">") and that the line redraw while typing shows the prompt mid-echo; fixed (a command ends only at a prompt on a new line), with tests. Full run on the lab: safe mode opened, PPPoE session up, nothing left afterwards (no items, nothing in /system history).
+- Speed check page redesigned: mode chooser, one tile per path, paths run one at a time (Waiting → Testing animation → green check), live phase line (opening safe mode, starting the session, undoing), settings in a pop-up (paths with "Use the suggested file", main router and test account), earlier checks as a table with a column per path (click a row to see it). New defaults: FNA = WhatsApp APK (Facebook CDN), Akamai = Steam installer on Akamai (served from the local Akamai range).
+- Tested: npm test (SNMP setup 11 checks, speed check with progress and safe-prompt checks); browser on the lab app (English/Arabic). Not verified: a real large download through the router's test session (lab has no internet path; needs one real-line run). Some verdict sentences are still English in Arabic mode.
+
+## Speed check router mode: GNS3 lab test (features branch)
+- Lab: Gateway (CHR 6.49) acted as the provider (PPPoE server, test account with a rate limit); Master (bridge1) was the main router.
+- Found and fixed: (1) a test file the owner cleared fell back to the default; (2) router-originated downloads left with the router's normal address, so answers never came back through the test session. Now the downloads use the test session's own address (`/tool/fetch src-address=`) and only packets FROM that address are marked into the test session: no address list, no NAT, and TowerDesk's own API connection is never caught. (3) A download that ends before 8 s is started again (stops after 3 failures in a row).
+- Verified on the lab: session comes up, traffic flows through it, the byte-counter measurement follows the limit (0.51 Mb/s measured on a 512k account), and nothing is left on Master after any run (checked 4 times, including failed runs).
+- Not verified: RouterOS `/tool/fetch` itself pulling a large file through the session. The lab could not serve one: the CHRs run in software emulation (about 0.8 Mb/s max), bulk transfers from this PC into the lab stall (Windows firewall / bridge), WebFig answers fetch with 406. Needs one run on a real line with a real test account.
+
+## Critique + audit fixes, shared menu, Speed check (features branch)
+- Impeccable critique of the status board (21/36) and technical audit (12/20) run by hand (plugin not loaded in that session); owner chose "everything, Arabic first, fixes before the speed check".
+- Overview: no English left in Arabic, numbers isolated LTR, customer impact per broken device (impact-model), two-line phone layout, strip agrees with board, empty columns dropped, "undefined" in Recent changes fixed, Status report dialog focus/Escape, board styles in public/overview.css so Design B works.
+- Live pages: one shared `TowerDesk.setHtml` (app.js) redraws only on change and keeps focus/scroll (Overview, Monitoring, SAS, Topology, Alerts); device dialog has dialog role, focus trap and return; station rows work with Enter/Space; dBm rounded and isolated in RTL.
+- Styles: --on-accent/--on-success/--on-warning/--on-danger, --series-2, --lab tokens in all three looks; every measured contrast >= 4.5:1; card titles are h2; ~70 dead selectors removed; Inter dropped.
+- One side menu for every page, built in app.js from a single list (pages keep an empty <aside>); the fake org/plan dropdowns and the "Upgrade" box are gone.
+- Speed check (docs/superpowers/specs/2026-11-16-speed-check-design.md, plan in docs/superpowers/plans/): laptop mode and router mode, five paths, optional expected speeds, path proof by address list, history of 50. FNA and Akamai ship with no test file (the guessed ones were 404): to be filled once confirmed on a tower line. Without expected speeds only cache paths are compared with each other.
+- Tested: npm test (test/speedcheck.js, 30 checks with a paced fake server and a fake RouterOS); real laptop run from this PC (GGC 33 Mb/s, international 1.8 Mb/s). NOT done: router mode against a real PPPoE server (planned in the GNS3 lab), FNA/Akamai test files, server-side cause of the odd change entries from neighbors.js (guarded on the page only).
+
+## Control-room design (features branch)
+- Owner: the UI "looks AI-built". Chosen direction: A, control room. public/control-room.css loads after app.css for Design A (app.js writes the link in the head, so no flash): neutral graphite instead of teal, one blue accent, flat panels with hairlines and 4px corners, monospace numbers, small uppercase panel labels, dense rows, status as dot + word, the tile row becomes one status strip, flat "Needs attention" rows.
+- Overview: one status board (every device on a line, broken first, reason under the name, signal/traffic/customers/CPU/for) with All / Problems; the separate tiles, uplinks and sectors tables are gone. Top users and Recent changes sit side by side.
+- Checked by hand: Overview (dark, light, 375 px), Monitoring, Topology, Add Device. Not checked: every other page, Arabic/RTL, Design B with the new tokens. Visual QA baselines will need updating (owner approved the design change).
+
+## New MikroTik setup: fixes from the owner's first real run (features branch)
+- A forced "new password" question at first login is skipped with Ctrl+C when no new password is chosen (as a person does in a terminal); a new password may be any length.
+- Network size empty = 24; gateway empty = the .1 of its network. "Port that faces the switch" and "Allow the API from" moved under More options.
+- The relay suggests a free address in its own /24 (the network TowerDesk already reaches it on); an address in another network gets a warning (the owner's 10.172.192.5 run timed out for that reason). A DHCP address the router already has is explained.
+- After a verified setup the router is added to TowerDesk automatically (MikroTik API, the login that worked).
+- Tested: test/macreach.js; on the GNS3 lab a fresh CHR set up through Slave with no password, address and gateway left to defaults, added automatically.
+
+## Add Device redesign, device card, auto type/name (features branch)
+- Add Device is one card, 3 steps in order (Find it, Log in, Name it): type and connection method are worked out (hand choice only under "set it yourself"); Log in is skipped when a saved login (or a new MikroTik's factory login on the API) already works; the name comes from the device. Shared step helper `public/stepper.js` (also used by Set up a device); add-wizard.js removed.
+- Server: type follows what a successful login proves (`vendorFromTest`; switch/ONU/OLT never changed; wrong types corrected at start-up); only the IP is required; empty username = admin (ubnt for airOS; telnet only with a password); `/connect` takes `credentialId` for one saved login/community; CPU/RAM stored as whole numbers.
+- Device card: Connection panel (Automatic / login / SNMP community / ping, pick a saved one or type a new one, keeps its state through refreshes); "Planned work / Start maintenance" removed (an existing window can still be ended); new System section with CPU/RAM meters and uptime.
+- Confirmations are a dialog (`TowerDesk.confirm`; `inlineConfirm` kept as the old name).
+- Tested: npm test (devices.js covers the server changes); by hand on the GNS3 lab: added a brand-new CHR with only its IP (found as MikroTik, named MikroTik, API, admin), Slave's card (connection panel, System, no maintenance). Not checked: Arabic for the new texts, RTL, 375 px for the card.
+
+## Pretend OLT for the lab (features branch)
+- No free OLT image exists for GNS3 (OLT firmware ships only inside vendor hardware). `scripts/mock-olt.js` is a pretend EPON OLT (C-Data/HSGQ style, the NSCRTV MIB TowerDesk already reads): 6 invented ONUs with names, MACs, distance, optical power, temperature; one weak (-27 dBm), one drops off 1 minute in 5; three interfaces with moving traffic. SNMP via net-snmp (already a dependency), community public, port 1161.
+- Tested: test/mock-olt.js reads it with src/transports/olt.js; by hand in the lab TowerDesk (Lab-OLT, 192.168.229.1:1161): 6 fibre customers and the "weak fibre signal" alert.

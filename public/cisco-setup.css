@@ -1,0 +1,73 @@
+/* Set up a Cisco switch. Builds on the step chips (.wz-*) and the setup cards (.pv-*) in app.css. */
+.cs-body { padding: 22px 24px; }
+.cs-body section { display: grid; gap: 18px; }
+.cs-sub { padding: 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); display: grid; gap: 12px; }
+.cs-help summary { cursor: pointer; font-weight: 600; }
+.cs-help ul { margin: 10px 0 0 18px; display: grid; gap: 6px; line-height: 1.5; }
+
+/* Step 2: what the switch is doing */
+.cs-state { padding: 18px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-subtle); display: grid; gap: 8px; }
+.cs-state p { margin: 0; line-height: 1.5; }
+.cs-state-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 1.1rem; margin: 0; }
+.cs-state-head.cs-ok strong { color: var(--success); }
+.cs-state-head.cs-bad strong { color: var(--danger); }
+.cs-line { font-size: 0.85rem; overflow-wrap: anywhere; }
+.cs-hints { margin: 4px 0 0 18px; display: grid; gap: 4px; }
+.cs-trail { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-trail li { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.82rem; color: var(--text-muted); background: var(--bg-card); }
+.cs-trail li:last-child { color: var(--text-main); border-color: var(--accent); background: var(--accent-soft); }
+.cs-login { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
+.cs-login p { margin: 0; }
+
+/* Step 3: what it has now */
+.cs-progress p { margin: 0 0 8px; }
+.cs-reads { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cs-reads li { color: var(--text-muted); font-size: 0.85rem; }
+.cs-reads li.ok { color: var(--text-main); }
+.cs-reads li.ok::before { content: '✓ '; color: var(--success); }
+.cs-facts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 0; }
+.cs-facts > div { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); }
+.cs-facts dt { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; }
+.cs-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.cs-h { margin: 18px 0 10px; font-size: 1rem; }
+
+/* Port tiles (summary and the upstream picker) */
+.cs-ports { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.cs-port { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); min-width: 0; }
+.cs-port.up { background: color-mix(in srgb, var(--success) 10%, var(--bg-card)); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+.cs-port.off { opacity: 0.7; }
+.cs-pname { font-weight: 700; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; }
+.cs-pstat { font-size: 0.78rem; color: var(--text-muted); }
+.cs-pdesc { font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-pick .cs-box { cursor: pointer; position: relative; }
+.cs-pick .cs-box input { position: absolute; opacity: 0; pointer-events: none; }
+.cs-pick .cs-box.on { border-color: var(--accent); background: var(--accent-soft); }
+.cs-pick .cs-box.on .cs-pname::after { content: ' ✓'; color: var(--accent); }
+.cs-pick .cs-box:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Step 4: choose */
+.cs-set { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 18px; margin: 0; display: grid; gap: 12px; }
+.cs-set legend { font-weight: 700; padding: 0 6px; }
+.cs-set > p { margin: 0; }
+.cs-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.cs-check { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; line-height: 1.45; }
+.cs-check input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.cs-check > span { display: grid; gap: 2px; }
+
+/* Step 5 and done */
+.cs-label { margin: 0; font-weight: 600; }
+.cs-notes { margin: 0 0 0 18px; display: grid; gap: 4px; color: var(--warning); }
+.cs-notes:empty { display: none; }
+.cs-lines { list-style: none; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); display: grid; gap: 4px; text-align: left; }
+.cs-lines li { display: grid; grid-template-columns: 1.4em 1fr; gap: 4px; align-items: start; }
+.cs-lines li code { font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; white-space: pre-wrap; }
+.cs-lines li.ok .cs-mark { color: var(--success); }
+.cs-lines li.bad .cs-mark, .cs-lines li.bad code { color: var(--danger); font-weight: 700; }
+.cs-answer { grid-column: 2; margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--danger); white-space: pre-wrap; font-size: 0.8rem; }
+#cs-result { display: grid; gap: 12px; }
+#cs-result p { margin: 0; }
+
+@media (max-width: 600px) {
+    .cs-body { padding: 16px; }
+    .cs-ports { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}

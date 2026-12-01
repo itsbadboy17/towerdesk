@@ -52,14 +52,24 @@
         var add = function (sev, id, what, why, rank) { out.push({ sev: sev, id: id, what: what, why: why, rank: rank }); };
         (devices || []).forEach(function (d) {
             if (d.unreachable || d.online === null || d.online === undefined) return;
-            if (d.online === false) { add('critical', d.id, d.name, 'offline' + (d.since ? ' for ' + ago(d.since) : ''), 0); return; }
+            // Planned work: shown, but not as a fault.
+            if (d.maintenance) { add('maint', d.id, d.name, 'in maintenance until ' + new Date(d.maintenance.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (d.maintenance.reason ? ' (' + d.maintenance.reason + ')' : ''), 5); return; }
+            if (d.online === false) {
+                // What depends on it: devices behind it in the diagram and the customers on them.
+                var IM = window.TowerDesk.impactModel, dep = IM ? IM.sentence(IM.impact(devices, d.id)) : '';
+                add('critical', d.id, d.name, 'offline' + (d.since ? ' for ' + ago(d.since) : '') + (dep ? ' · ' + dep : ''), 0);
+                return;
+            }
             var mx = d.metrics || {};
             var r = mx.radio || {};
             if (d.lastTest && d.lastTest.ok === false) {
                 var kind = window.TowerDesk.loginProblem ? window.TowerDesk.loginProblem(d.lastTest.error) : 'other';
                 add('warning', d.id, d.name, { auth: 'answers ping, but the saved username/password is wrong', timeout: 'answers ping, but its login page is not responding (timed out)', refused: 'answers ping, but its login port is closed' }[kind] || 'answers ping, but the login did not work', 1);
             }
-            if (mx.cpu && mx.cpu.now >= ATT.cpu) add('warning', d.id, d.name, 'CPU at ' + mx.cpu.now + '%', 4);
+            // Power supply down or running hot (health-model.js, when the page loads it). Main concerns: ranked high.
+            var HM = window.TowerDesk.healthModel;
+            if (HM && d.health) HM.concerns(d.health).forEach(function (c) { out.push({ sev: c.sev, id: d.id, what: d.name, why: c.text, whyHtml: c.html, health: c.kind, rank: 1 }); });
+            if (mx.cpu && mx.cpu.now >= ATT.cpu) add('warning', d.id, d.name, 'CPU at ' + Math.round(mx.cpu.now) + '%', 4);
             if (d.role === 'backhaul' && !isFarEnd(d, devices)) {
                 if (r.signal != null && r.signal <= ATT.linkSignal) add('warning', d.id, d.name, 'weak link signal, ' + r.signal + ' dBm', 2);
                 var cap = capacityPct(d);

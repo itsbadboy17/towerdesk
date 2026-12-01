@@ -8,11 +8,14 @@ const storage = new Map();
 function loadSecretKey() {
   if (process.env.SECRET_KEY) return crypto.createHash('sha256').update(process.env.SECRET_KEY).digest();
   const keyFile = path.join(require('./paths').dataDir(), 'secret.key');
-  try {
-    const hex = fs.readFileSync(keyFile, 'utf8').trim();
+  let hex = null;
+  try { hex = fs.readFileSync(keyFile, 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (hex !== null) {
     if (/^[0-9a-f]{64}$/.test(hex)) return Buffer.from(hex, 'hex');
-  } catch (e) { /* first run */ }
-  const key = crypto.randomBytes(32);
+    // Never replace a damaged key: that would make every saved device password unreadable for good.
+    throw new Error('The key that unlocks the saved device passwords (' + keyFile + ') is damaged. Put it back from a TowerDesk backup; TowerDesk will not start until then.');
+  }
+  const key = crypto.randomBytes(32); // first run: no key yet
   fs.mkdirSync(path.dirname(keyFile), { recursive: true });
   fs.writeFileSync(keyFile, key.toString('hex'), { mode: 0o600 });
   return key;

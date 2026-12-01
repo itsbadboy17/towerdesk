@@ -54,6 +54,13 @@ function throws(fn) { try { fn(); return false; } catch (e) { return true; } }
   const p = await tools.run('ping', '127.0.0.1');
   ok('ping localhost returns output', p.ok === true && p.tool === 'ping' && /127\.0\.0\.1/.test(p.output));
 
+  // A damaged key file stops TowerDesk and is left as it is (a new key would lock every saved password away).
+  const kd = fs.mkdtempSync(path.join(require('os').tmpdir(), 'td-key-'));
+  fs.writeFileSync(path.join(kd, 'secret.key'), 'abc');
+  const kr = require('child_process').spawnSync(process.execPath, ['-e', "require('./src/storage')"], { cwd: path.join(__dirname, '..'), env: Object.assign({}, process.env, { TOWERDESK_DATA_DIR: kd, SECRET_KEY: '' }), encoding: 'utf8' });
+  ok('a damaged key file is refused, not replaced', kr.status !== 0 && /damaged/.test(kr.stderr) && fs.readFileSync(path.join(kd, 'secret.key'), 'utf8') === 'abc');
+  fs.rmSync(kd, { recursive: true, force: true });
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('Tools and backup tests passed.');
   process.exit(0);

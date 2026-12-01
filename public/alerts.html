@@ -8,58 +8,7 @@
     <script src="/app.js"></script>
 </head>
 <body>
-    <!-- Sidebar -->
-    <aside class="sidebar">
-        <div class="brand">Tower<span class="mark">Desk</span></div>
-        <nav aria-label="Main">
-        <div class="nav-section">
-            <h4>Network</h4>
-            <ul>
-                <li><a href="/"><span class="nav-icon" aria-hidden="true">🏠</span>Overview</a></li>
-                <li><a href="/monitoring"><span class="nav-icon" aria-hidden="true">📡</span>Monitoring</a></li>
-                <li><a href="/map"><span class="nav-icon" aria-hidden="true">🗺️</span>Tower Map</a></li>
-                <li><a href="/alerts"><span class="nav-icon" aria-hidden="true">🚨</span>Alerts</a></li>
-                <li><a href="/remote"><span class="nav-icon" aria-hidden="true">🖥️</span>Remote Actions</a></li>
-                <li><a href="/add-device"><span class="nav-icon" aria-hidden="true">➕</span>Add Device</a></li>
-            </ul>
-        </div>
-        <div class="nav-section">
-            <h4>Customers</h4>
-            <ul>
-                <li><a href="/sas"><span class="nav-icon" aria-hidden="true">👥</span>SAS<span class="nav-count">200</span></a></li>
-                <li><a href="/plans"><span class="nav-icon" aria-hidden="true">📋</span>Plans</a></li>
-                <li><a href="/vouchers"><span class="nav-icon" aria-hidden="true">🎫</span>Vouchers</a></li>
-                <li><a href="/billing"><span class="nav-icon" aria-hidden="true">💳</span>Billing</a></li>
-                <li><a href="/invoices"><span class="nav-icon" aria-hidden="true">🧾</span>Invoices</a></li>
-                <li><a href="/tickets"><span class="nav-icon" aria-hidden="true">🛠️</span>Tickets</a></li>
-            </ul>
-        </div>
-        </nav>
-        <div class="user-card">
-            <div class="user-info">
-                <div class="avatar-sm">AD</div>
-                <div>
-                    <div class="user-name">Admin User</div>
-                    <div class="user-role">Super Admin</div>
-                </div>
-            </div>
-            <div class="user-stats">
-                <div class="stat"><div class="stat-val">2</div><div class="stat-label">Towers</div></div>
-                <div class="stat"><div class="stat-val">200</div><div class="stat-label">SAS</div></div>
-                <div class="stat"><div class="stat-val">12</div><div class="stat-label">Devices</div></div>
-            </div>
-            <div class="user-actions">
-                <button class="nav-link-btn"><span class="nav-icon">⚙️</span>Settings</button>
-                <button class="nav-link-btn"><span class="nav-icon">🚪</span>Sign Out</button>
-            </div>
-        </div>
-        <div class="upgrade-card">
-            <h5>Upgrade Infrastructure</h5>
-            <p>Unlock unlimited towers, real-time sync & advanced analytics.</p>
-            <button class="upgrade-btn">Upgrade Premium</button>
-            <p style="font-size:0.7rem; opacity:0.7; margin-top:8px;">Cluster Status: Optimal</p>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <!-- Topbar -->
     <header class="topbar">
@@ -78,7 +27,24 @@
             </div>
         </header>
 
-        <div class="kpi-grid">
+        <div class="card" id="maint-card" hidden>
+            <div class="card-header"><h3>In maintenance</h3><span class="card-actions">No alerts or messages for these until they end</span></div>
+            <div class="card-body"><ul class="mismatch-list" id="maint-list"></ul></div>
+        </div>
+
+        <div class="card attention-card">
+            <div class="card-header"><h3>Active Alerts</h3><span class="card-actions">From the live monitor · updates every 10 s</span></div>
+            <div class="card-body">
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Opened</th><th>Device</th><th>Severity</th><th>Problem</th><th>Duration</th><th>Action</th></tr></thead>
+                        <tbody id="active-list"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="kpi-grid strip">
             <div class="kpi-card">
                 <div class="kpi-head"><h3>Active</h3></div>
                 <div class="kpi-value" id="kpi-active">–</div>
@@ -102,21 +68,9 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h3>Active Alerts</h3><span class="card-actions">From the live monitor · updates every 10 s</span></div>
-            <div class="card-body">
-                <div class="table-wrap">
-                    <table>
-                        <thead><tr><th>Opened</th><th>Device</th><th>Severity</th><th>Problem</th><th>Duration</th><th>Action</th></tr></thead>
-                        <tbody id="active-list"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <div class="card">
             <div class="card-header"><h3>History</h3><span class="card-actions" title="Slow-connection alerts that cleared. An offline alert is removed when the device comes back, so closing your VPN never fills this list.">Resolved alerts (offline alerts are not kept)</span></div>
             <div class="card-body">
-                <div class="table-wrap">
+                <div class="table-wrap history-scroll">
                     <table>
                         <thead><tr><th>Opened</th><th>Device</th><th>Severity</th><th>Problem</th><th>Lasted</th><th>Resolution</th></tr></thead>
                         <tbody id="history-list"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
@@ -127,5 +81,32 @@
     </main>
 
     <script src="/alerts.js"></script>
+    <script>
+        (function () {
+            var esc = window.TowerDesk.fmt.esc;
+            function load() {
+                fetch('/api/maintenance').then(function (r) { return r.ok ? r.json() : { windows: [] }; }).then(function (j) {
+                    var w = j.windows || [];
+                    document.getElementById('maint-card').hidden = !w.length;
+                    var list = document.getElementById('maint-list');
+                    var html = w.map(function (x) {
+                        return '<li><strong>' + esc(x.name) + '</strong> <span class="muted">' + (x.scope === 'site' ? 'whole site' : 'device') + ' · until ' + esc(new Date(x.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + (x.reason ? ' · ' + esc(x.reason) : '') + '</span> ' +
+                            (window.TowerDesk.role === 'viewer' ? '' : '<button type="button" class="btn-secondary btn-sm" data-end="' + esc(x.id) + '">End now</button>') + '</li>';
+                    }).join('');
+                    // Redraw only when the list changed, and give the focus back to the same "End now" button.
+                    if (list._html === html) return;
+                    var a = document.activeElement, end = a && list.contains(a) ? a.getAttribute('data-end') : null;
+                    list.innerHTML = html;
+                    list._html = html;
+                    if (end) Array.prototype.forEach.call(list.querySelectorAll('[data-end]'), function (b) { if (b.getAttribute('data-end') === end) b.focus(); });
+                }).catch(function () {});
+            }
+            document.getElementById('maint-list').addEventListener('click', function (e) {
+                var b = e.target.closest('[data-end]');
+                if (b) fetch('/api/maintenance/' + encodeURIComponent(b.dataset.end), { method: 'DELETE' }).then(load);
+            });
+            load(); setInterval(function () { if (!document.hidden) load(); }, 30000);
+        })();
+    </script>
 </body>
 </html>

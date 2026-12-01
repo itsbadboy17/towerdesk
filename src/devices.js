@@ -4,10 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const storage = require('./storage');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 
 const FILE = path.join(dataDir(), 'devices.json');
-const TYPES = ['mikrotik', 'cisco', 'ubnt', 'mimosa', 'tplink', 'onu', 'olt', 'other'];
+const TYPES = ['mikrotik', 'cisco', 'switch', 'ubnt', 'mimosa', 'tplink', 'onu', 'olt', 'other'];
 
 function load() {
   try {
@@ -18,10 +18,7 @@ function load() {
 }
 
 function save(list) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
+  writeJson(FILE, list);
 }
 
 function publicView(d) {
@@ -173,9 +170,20 @@ function setLayout(id, input) {
       }
     }
     d.parentId = pid;
+    d.parentSource = inp.source === 'auto' ? 'auto' : 'manual';
   }
   save(list);
   return { device: publicView(d) };
 }
 
-module.exports = { TYPES, list, get, add, update, edit, setPeer, setLayout, reconfigure, remove, connectionOptions, publicView, findDuplicate };
+// A free-text note on a device (where it is, who installed it, what to know on a visit). Never a password.
+function setNotes(id, text) {
+  const list = load();
+  const d = list.find((x) => x.id === id);
+  if (!d) return { error: 'Device not found' };
+  d.notes = String(text || '').replace(/\r/g, '').trim().slice(0, 1000);
+  save(list);
+  return { ok: true, notes: d.notes };
+}
+
+module.exports = { TYPES, list, get, add, update, edit, setPeer, setLayout, setNotes, reconfigure, remove, connectionOptions, publicView, findDuplicate };

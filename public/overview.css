@@ -1,0 +1,74 @@
+/* Overview page: the status board, the strip above it and the card titles.
+   Component rules only, so the board works in every look (Design A and Design B).
+   Colours come from the theme tokens (--danger, --warning, --success, --accent). */
+
+/* Card titles (h2) and .kpi-label are styled in app.css, control-room.css and design-b.css. */
+.ov-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ov-updated { font-size: 0.75rem; font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+/* ----- The strip ----- */
+.kpi-grid.ov-strip > [hidden] { display: none !important; }
+/* Design B draws the strip as a grid: let 3 to 5 tiles share one row instead of a fixed 5-column layout. */
+.kpi-grid.ov-strip, .kpi-grid.ov-strip:has(> :nth-child(5):last-child) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kpi-grid.ov-strip:has(> :nth-child(5):last-child) > :last-child { grid-column: auto; }
+
+/* ----- The status board ----- */
+.cr-board { width: 100%; }
+.cr-board td { vertical-align: middle; }
+.cr-board tr { cursor: pointer; }
+.cr-board td.cr-st { width: 18px; padding-inline-end: 0 !important; }
+.cr-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
+.cr-dot.down { background: var(--danger); }
+.cr-dot.warn { background: var(--warning); }
+.cr-dot.ok { background: var(--success); }
+.cr-dot.maint { background: var(--accent); }
+.cr-name { font-weight: 600; color: var(--text-main); text-decoration: none; }
+.cr-name:hover, .cr-name:focus-visible { text-decoration: underline; }
+.cr-sub { display: block; font-size: 0.78rem; color: var(--text-muted); }
+.cr-why.down { color: var(--danger); }
+.cr-why.warn { color: var(--warning); }
+.cr-board td.num, .cr-board th.num { text-align: end; white-space: nowrap; }
+.cr-board .bad { color: var(--danger); font-weight: 600; }
+.cr-board td.num .warn, .cr-board .ov-phone .warn { color: var(--warning); }
+.cr-board td.num .ok, .cr-board .ov-phone .ok { color: var(--success); }
+/* The IP under the name and the phone extras are only for the phone layout below. */
+.cr-board .cr-ip, .cr-board .ov-phone { display: none; }
+
+/* ----- All / Problems ----- */
+.cr-filter { display: inline-flex; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius, 8px); overflow: hidden; }
+.cr-filter button { border: 0; border-radius: 0; background: transparent; padding: 4px 10px; font: inherit; font-size: 0.78rem; color: var(--text-muted); cursor: pointer; min-height: 28px; }
+.cr-filter button[aria-pressed="true"] { background: var(--bg-hover); color: var(--text-main); font-weight: 600; }
+.cr-filter button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (pointer: coarse) { .cr-filter button { min-height: 44px; padding: 0 16px; } }
+
+/* ----- Two cards side by side under the board ----- */
+.cr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.cr-cols > .card { margin-bottom: 14px; }
+@media (max-width: 900px) { .cr-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* ----- Phone: each device is two lines, nothing scrolls sideways ----- */
+@media (max-width: 640px) {
+    .cr-board { min-width: 0; }
+    .cr-board thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .cr-board tbody, .cr-board tr { display: block; }
+    .cr-board tr { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .cr-board td { display: none; padding: 0; border: 0; background: transparent !important; }
+    .cr-board td.cr-st, .cr-board td.cr-main, .cr-board td[colspan] { display: block; }
+    .cr-board td.cr-st { width: auto; flex: none; }
+    .cr-board td.cr-main { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .cr-board .cr-ip { display: inline; font-size: 0.75rem; color: var(--text-muted); margin-inline-start: 6px; }
+    .cr-board .ov-phone { display: inline; }
+    .cr-board .ov-bit { white-space: nowrap; }
+    .cr-board .cr-sub { font-size: 0.8rem; margin-top: 2px; }
+
+    /* The strip: two short rows at most. */
+    .kpi-grid.ov-strip, .kpi-grid.ov-strip:has(> :nth-child(5):last-child) { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .kpi-grid.ov-strip .kpi-card { flex: 1 1 30%; min-width: 0; padding: 6px 10px; border-bottom: 0; box-shadow: none; }
+    .kpi-grid.ov-strip .kpi-head { margin-bottom: 0; }
+    .kpi-grid.ov-strip .kpi-label { font-size: 0.72rem; }
+    .kpi-grid.ov-strip .kpi-value { font-size: 1.05rem; margin-bottom: 0; }
+    .kpi-grid.ov-strip .kpi-change { font-size: 0.7rem; }
+}
+
+/* Yesterday's summary: the text exactly as it is sent */
+.ov-day { margin: 0 0 12px; white-space: pre-wrap; font: inherit; font-size: 0.88rem; line-height: 1.6; color: var(--text-main); }

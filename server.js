@@ -17,9 +17,40 @@ app.post('/api/login', auth.login);
 app.post('/api/logout', auth.logout);
 app.get('/api/session', (req, res) => {
   const s = auth.getSession(req);
-  res.json({ authRequired: auth.isConfigured() && process.env.TOWERDESK_AUTH !== 'off', user: s ? s.user : null });
+  const required = auth.isConfigured() && process.env.TOWERDESK_AUTH !== 'off';
+  // With no login configured everyone is the owner; otherwise the role comes from the account.
+  // lab: true only in the second TowerDesk that the "Lab data" mode starts (it is a different process with its own data folder)
+  res.json({ authRequired: required, user: s ? s.user : null, role: required ? (s ? auth.roleOf(s.user) : null) : 'admin', lab: process.env.TOWERDESK_LAB === '1', mainUrl: process.env.TOWERDESK_MAIN_URL || null });
 });
 app.use(auth.middleware);
+
+// Staff accounts (admin only: see src/auth.js). Passwords and hashes are never sent back.
+app.get('/api/users', (req, res) => res.json({ configured: auth.isConfigured(), me: req.user || null, users: auth.listUsers(), roles: auth.ROLES }));
+app.post('/api/users', (req, res) => {
+  const b = req.body || {};
+  const first = !auth.isConfigured();
+  if (first) {
+    // Before any login exists the page is open to the network: only the computer running TowerDesk may create the first admin.
+    const addr = String(req.socket.remoteAddress || '');
+    const local = /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(addr) && !req.headers['x-forwarded-for'] && !req.headers['cf-connecting-ip'];
+    if (!local) return res.status(403).json({ error: 'Create the first account on the computer that runs TowerDesk.' });
+  }
+  const r = auth.createUser(b.username, b.password, b.role);
+  if (r.error) return res.status(400).json(r);
+  // Creating the very first account turns the login on: sign that person in so they are not locked out.
+  if (first) { const sess = auth.startSession(req, res, r.username); return res.json(Object.assign({ firstAccount: true }, r, sess || {})); }
+  res.json(r);
+});
+app.put('/api/users/:name', (req, res) => {
+  const r = auth.updateUser(String(req.params.name), { role: req.body && req.body.role, password: req.body && req.body.password });
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+app.delete('/api/users/:name', (req, res) => {
+  const r = auth.removeUser(String(req.params.name), req.user);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
 
 // Static folder for views and assets
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -268,6 +299,33 @@ function applyAutoName(id, test) {
   const cur = devices.get(id);
   if (cur && isPlaceholderName(cur.name, cur.ip)) devices.edit(id, { name: String(real).slice(0, 80) });
 }
+// The type follows what the device really is: a successful MikroTik API login proves a MikroTik,
+// even when "Cisco" was picked by mistake. Only a brand type is corrected. A role (switch, ONU,
+// OLT) is never changed: a MikroTik CRS saved as a switch stays a switch.
+const BRAND_TYPES = ['mikrotik', 'cisco', 'ubnt', 'mimosa', 'tplink', 'other'];
+function applyAutoType(id, test) {
+  const v = transports.vendorFromTest(test);
+  if (!v || !devices.TYPES.includes(v)) return;
+  const cur = devices.get(id);
+  if (cur && BRAND_TYPES.includes(cur.type) && cur.type !== v) devices.edit(id, { type: v });
+}
+// Everything a test teaches about a saved device: its own name and its real type.
+function learnFromTest(id, test) {
+  applyAutoName(id, test);
+  applyAutoType(id, test);
+}
+// Keep the username really used: a login method with an empty username logs in as its usual one
+// (admin on a MikroTik, ubnt on airOS), so store that and the lists show it.
+function fillDefaultUser(id) {
+  const d = devices.get(id);
+  if (!d || d.username) return;
+  const u = transports.defaultUsername(d.method, !!d.secret);
+  if (u) devices.edit(id, { username: u });
+}
+// Devices saved before this rule existed: correct the type once at start from their last good test.
+try {
+  devices.list().forEach((d) => { if (d.lastTest && d.lastTest.ok) applyAutoType(d.id, d.lastTest); });
+} catch (e) { /* never stop the server from starting */ }
 
 app.get('/api/devices/methods', (req, res) => res.json(transports.METHODS));
 
@@ -276,12 +334,21 @@ app.post('/api/devices/detect', async (req, res) => {
   const ip = String(body.ip || '').trim();
   if (!ip) return res.status(400).json({ error: 'IP address is required' });
   const result = await transports.detect(ip);
+  // The device's own name when it is known (SNMP sysName here; a saved login below knows better).
+  result.name = (result.snmp && result.snmp.name) ? String(result.snmp.name).slice(0, 80) : null;
   // Optionally try the saved logins / communities and report which method they verified on.
   if (body.tryVault && result.ok) {
     const vault = credentials.resolved();
     if (vault.logins.length || vault.communities.length) {
-      const probe = await transports.probeCredentials({ host: ip, method: result.suggestedMethod, vendor: result.vendor, logins: vault.logins, communities: vault.communities });
-      if (probe.ok) result.matched = { method: probe.method, label: probe.label }; // never the secret
+      const probe = await transports.probeCredentials({ host: ip, method: result.suggestedMethod, vendor: result.vendor, logins: vault.logins, communities: vault.communities, factory: true });
+      if (probe.ok) {
+        const real = realNameFrom(probe.test);
+        const name = real ? String(real).slice(0, 80) : null;
+        result.matched = { method: probe.method, label: probe.label, name }; // never the secret
+        if (name) result.name = name;
+        // A login that worked proves the brand better than a guess from open ports.
+        result.vendor = transports.vendorFromTest(probe.test) || result.vendor;
+      }
     }
   }
   res.json(result);
@@ -290,17 +357,23 @@ app.post('/api/devices/detect', async (req, res) => {
 app.post('/api/devices/test', async (req, res) => {
   const input = connectionInput(req.body || {});
   if (!input.host) return res.status(400).json({ error: 'IP address is required' });
-  res.json(await transports.test(input));
+  const test = await transports.test(input);
+  // What the test learnt about the device: its own name and its real brand (null when unknown).
+  const real = test.ok ? realNameFrom(test) : null;
+  res.json(Object.assign({}, test, { deviceName: real ? String(real).slice(0, 80) : null, vendor: transports.vendorFromTest(test) }));
 });
 
 app.get('/api/devices', (req, res) => res.json(devices.list()));
 
 app.post('/api/devices', async (req, res) => {
-  const body = req.body || {};
-  const { name, type, ip } = body;
-  if (!name || !type || !ip) {
+  // Only the IP is required. With no name the IP stands in until the device tells its own name;
+  // with no type it starts as "other" until a successful test shows what it really is.
+  const raw = req.body || {};
+  const ip = String(raw.ip || '').trim();
+  if (!ip) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
+  const body = { ...raw, ip, name: String(raw.name || '').trim() || ip, type: raw.type || 'other' };
   if (body.method && !transports.METHODS[body.method]) {
     return res.status(400).json({ error: 'Unknown connection method' });
   }
@@ -312,7 +385,7 @@ app.post('/api/devices', async (req, res) => {
   if (body.tryVault && !body.password && !body.community) {
     const vault = credentials.resolved();
     if (vault.logins.length || vault.communities.length) {
-      const probe = await transports.probeCredentials({ host: body.ip.trim(), method: body.method, port: body.port, vendor: body.type, logins: vault.logins, communities: vault.communities });
+      const probe = await transports.probeCredentials({ host: ip, method: body.method, port: body.port, vendor: body.type, logins: vault.logins, communities: vault.communities, factory: true });
       if (probe.ok) {
         saveBody = { ...body, method: probe.method, port: probe.port, username: probe.username, password: probe.password, community: probe.community };
         matched = probe.label || null;
@@ -326,7 +399,8 @@ app.post('/api/devices', async (req, res) => {
   const lastTest = await transports.test(connectionInput(saveBody));
   if (lastTest.error === 'Invalid IP address or host name') return res.status(400).json({ error: lastTest.error });
   const added = devices.add(saveBody, lastTest);
-  applyAutoName(added.id, lastTest);
+  fillDefaultUser(added.id);
+  learnFromTest(added.id, lastTest);
   monitor.tick();
   res.json({ success: true, device: devices.publicView(devices.get(added.id)), test: lastTest, matched });
 });
@@ -339,7 +413,7 @@ app.post('/api/devices/:id/check', async (req, res) => {
     lastTest: result,
     status: { online: !!result.ok, checkedAt: new Date().toISOString() }
   });
-  applyAutoName(d.id, result);
+  learnFromTest(d.id, result);
   res.json({ device: devices.publicView(devices.get(d.id)), test: result });
 });
 
@@ -356,9 +430,10 @@ app.post('/api/devices/:id/connect', async (req, res) => {
   const metricsMod = require('./src/metrics');
   const finish = async (patch, extra) => {
     devices.edit(d.id, patch);
+    fillDefaultUser(d.id);
     const test = await transports.test(devices.connectionOptions(devices.get(d.id)));
     devices.update(d.id, { lastTest: test, status: { online: !!test.ok, checkedAt: new Date().toISOString() } });
-    applyAutoName(d.id, test);
+    learnFromTest(d.id, test);
     metricsMod.forget(d.id);
     monitor.tick();
     return Object.assign({ ok: !!test.ok, device: devices.publicView(devices.get(d.id)), test }, extra);
@@ -368,8 +443,16 @@ app.post('/api/devices/:id/connect', async (req, res) => {
     const vault = credentials.resolved();
     const typedLogin = (b.username || b.password) ? [{ username: String(b.username || '').slice(0, 64), password: String(b.password || '').slice(0, 200), label: 'typed here' }] : null;
     const typedCommunity = b.community ? [{ community: String(b.community).slice(0, 100), label: 'typed here' }] : null;
-    const logins = mode === 'snmp' ? [] : (typedLogin || vault.logins);
-    const communities = mode === 'login' ? [] : (typedCommunity || vault.communities);
+    // One of the SAVED logins / communities picked on the card (by its id): only that one is tried.
+    // Something typed here still comes first.
+    let picked = null;
+    if (b.credentialId && ((mode === 'login' && !typedLogin) || (mode === 'snmp' && !typedCommunity))) {
+      const wanted = String(b.credentialId);
+      picked = (mode === 'login' ? vault.logins : vault.communities).find((c) => c.id === wanted) || null;
+      if (!picked) return res.json({ ok: false, error: mode === 'login' ? 'That saved login is no longer there.' : 'That saved community is no longer there.' });
+    }
+    const logins = mode === 'snmp' ? [] : (typedLogin || (picked ? [picked] : vault.logins));
+    const communities = mode === 'login' ? [] : (typedCommunity || (picked ? [picked] : vault.communities));
     if (!logins.length && !communities.length) return res.json({ ok: false, needLogin: true, tried: 0, typed: false, mode });
     // A device typed as "other" has no vendor to guess methods from: look at it first.
     let vendor = d.type, method = d.method === 'ping' ? undefined : d.method;
@@ -377,7 +460,7 @@ app.post('/api/devices/:id/connect', async (req, res) => {
       const det = await transports.detect(d.ip);
       if (det && det.ok) { vendor = det.vendor || vendor; method = method || det.suggestedMethod; }
     }
-    const probe = await transports.probeCredentials({ host: d.ip, method, port: d.port, vendor, logins, communities, perTry: 5000 });
+    const probe = await transports.probeCredentials({ host: d.ip, method, port: d.port, vendor, logins, communities, perTry: 5000, factory: mode === 'auto' });
     if (!probe.ok) return res.json({ ok: false, needLogin: true, tried: logins.length + communities.length, typed: !!(typedLogin || typedCommunity), mode });
     let savedAsDefault = false;
     if (b.saveAsDefault) {
@@ -416,12 +499,13 @@ app.post('/api/devices/autoconnect', async (req, res) => {
   });
   const run = async (d) => {
     try {
-      const probe = await transports.probeCredentials({ host: d.ip, method: d.method, port: d.port, vendor: d.type, logins: vault.logins, communities: vault.communities, perTry: 3500 });
+      const probe = await transports.probeCredentials({ host: d.ip, method: d.method, port: d.port, vendor: d.type, logins: vault.logins, communities: vault.communities, perTry: 3500, factory: true });
       if (!probe.ok) return { id: d.id, name: d.name, connected: false };
       devices.edit(d.id, { method: probe.method, port: probe.port, username: probe.username, password: probe.password, community: probe.community });
+      fillDefaultUser(d.id);
       const test = await transports.test(devices.connectionOptions(devices.get(d.id)));
       devices.update(d.id, { lastTest: test, status: { online: !!test.ok, checkedAt: new Date().toISOString() } });
-      applyAutoName(d.id, test);
+      learnFromTest(d.id, test);
       metrics.forget(d.id);
       return { id: d.id, name: devices.get(d.id).name, connected: !!test.ok, method: probe.method, label: probe.label };
     } catch (e) {
@@ -449,14 +533,15 @@ app.put('/api/devices/:id', async (req, res) => {
   if (body.tryVault && !body.password && !body.community) {
     const vault = credentials.resolved();
     if (vault.logins.length || vault.communities.length) {
-      const probe = await transports.probeCredentials({ host: d.ip, method: body.method || d.method, port: body.port, vendor: body.type || d.type, logins: vault.logins, communities: vault.communities });
+      const probe = await transports.probeCredentials({ host: d.ip, method: body.method || d.method, port: body.port, vendor: body.type || d.type, logins: vault.logins, communities: vault.communities, factory: true });
       if (probe.ok) { body.method = probe.method; body.port = probe.port; body.username = probe.username; body.password = probe.password; body.community = probe.community; }
     }
   }
   if (!devices.edit(d.id, body)) return res.status(404).json({ error: 'Device not found' });
+  if (body.method || body.username !== undefined) fillDefaultUser(d.id);
   const test = await transports.test(devices.connectionOptions(devices.get(d.id)));
   devices.update(d.id, { lastTest: test, status: { online: !!test.ok, checkedAt: new Date().toISOString() } });
-  applyAutoName(d.id, test);
+  learnFromTest(d.id, test);
   try { require('./src/metrics').forget(d.id); } catch (e) { /* ignore */ } // drop any stale session for the old method
   monitor.tick();
   res.json({ success: true, device: devices.publicView(devices.get(d.id)), test });
@@ -474,10 +559,234 @@ app.post('/api/topology/layout', (req, res) => {
   res.json({ ok: errors.length === 0, done, errors });
 });
 
+// Lab data: a second TowerDesk with its own data folder, started on request (see src/lab.js).
+const lab = require('./src/lab');
+app.get('/api/lab', async (req, res) => { try { res.json(Object.assign({ isLab: process.env.TOWERDESK_LAB === '1' }, await lab.status())); } catch (e) { res.status(500).json({ error: 'Could not check the lab' }); } });
+app.post('/api/lab/start', async (req, res) => { try { const r = await lab.start(); if (r.error) return res.status(400).json(r); res.json(Object.assign(r, await lab.status())); } catch (e) { res.status(500).json({ error: 'Could not start the lab' }); } });
+app.post('/api/lab/stop', async (req, res) => { try { res.json(await lab.stop()); } catch (e) { res.status(500).json({ error: 'Could not stop the lab' }); } });
+app.post('/api/lab/config', (req, res) => { const r = lab.setConfig(req.body || {}); if (r.error) return res.status(400).json(r); res.json(r); });
+
+// SNMP on a device: look whether it is switched on (read-only), preview, and set it up (MikroTik, write switch).
+const snmpsetup = require('./src/snmpsetup');
+app.post('/api/devices/:id/snmp/check', async (req, res) => { try { res.json(await snmpsetup.check(req.params.id)); } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not check').slice(0, 240) }); } });
+app.post('/api/devices/:id/snmp/plan', (req, res) => { try { res.json(snmpsetup.plan(req.params.id)); } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });
+app.post('/api/devices/:id/snmp/setup', async (req, res) => {
+  try {
+    const r = await snmpsetup.setup(req.params.id, req.body);
+    if (r.switched) { try { require('./src/metrics').forget(req.params.id); monitor.tick(); } catch (e) { /* optional */ } }
+    res.json(r);
+  } catch (e) { res.status(e.status || 200).json({ ok: false, error: String(e.message || 'Could not set up SNMP').slice(0, 240) }); }
+});
+
+// Speed check: is the provider giving full speed on each path (GGC, FNA, Akamai, Cloudflare, international)?
+// Measured through an unshared PPPoE test session, from this PC (laptop) or from the main MikroTik (router).
+// The only feature that uses the internet, and only when the owner presses Start. Router runs need the write switch.
+const speedcheck = require('./src/speedcheck');
+app.get('/speedcheck', (req, res) => res.sendFile(path.join(__dirname, 'public', 'speedcheck.html')));
+app.get('/api/speedcheck', async (req, res) => {
+  const pp = await speedcheck.pppoeActive().catch(() => ({ active: false, name: '' }));
+  res.json(Object.assign({ history: speedcheck.history().slice(0, 50), pppoe: pp, writeOn: provision.settings().allowWrite, schedule: speedcheck.schedule() }, speedcheck.getSettings()));
+});
+// Every hour (1:00, 2:00 …) while the owner is away; one day of results at a time.
+app.get('/api/speedcheck/day', (req, res) => res.json(speedcheck.day(req.query.date)));
+app.post('/api/speedcheck/schedule', (req, res) => { const r = speedcheck.setSchedule(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
+speedcheck.startScheduler();
+// Is it down? Reachability of the services customers use (YouTube, Play, Meta, TikTok…), on request only.
+require('./src/routes-servicecheck')(app);
+// Power supplies and temperature: the limits for the warnings (admin).
+require('./src/routes-health')(app);
+// Set up a Cisco switch over the network or a console cable (COM port). Writing needs the admin write switch.
+require('./src/routes-ciscosetup')(app);
+// Daily summary of yesterday (Telegram each morning; the Overview keeps it for WhatsApp) and the daily backup.
+const dailysummary = require('./src/dailysummary');
+dailysummary.start();
+app.get('/api/daily-summary', (req, res) => res.json(dailysummary.latest()));
+app.post('/api/notify/daily-now', async (req, res) => { try { res.json({ ok: true, entry: await dailysummary.run(true) }); } catch (e) { res.json({ ok: false, error: String(e.message || e).slice(0, 200) }); } });
+const autobackup = require('./src/autobackup');
+autobackup.start();
+app.get('/api/backup/auto', (req, res) => res.json(autobackup.settings()));
+app.post('/api/backup/auto', (req, res) => { const r = autobackup.setSettings(req.body || {}); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/backup/auto/now', (req, res) => res.json(autobackup.runIfDue(true)));
+app.post('/api/speedcheck/settings', (req, res) => { const r = speedcheck.setSettings(req.body || {}); res.status(r.ok ? 200 : 400).json(r); });
+app.get('/api/speedcheck/progress', (req, res) => res.json(speedcheck.progress()));
+app.get('/api/speedcheck/plan/router', async (req, res) => { try { res.json(await speedcheck.planRouter()); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });
+['laptop', 'router'].forEach((mode) => app.post('/api/speedcheck/run/' + mode, async (req, res) => {
+  try { res.json({ ok: true, run: await (mode === 'laptop' ? speedcheck.runLaptop() : speedcheck.runRouter()) }); }
+  catch (e) { res.status(e.status || 200).json({ ok: false, lost: e.lost === true, error: String(e.message || 'The speed check failed').slice(0, 400) }); }
+}));
+
+// Set up a device (page /provision). A radio from a template: plan is read-only; apply needs the admin's "allow writing" switch (off by default).
+const provision = require('./src/provision');
+app.get('/provision', (req, res) => res.sendFile(path.join(__dirname, 'public', 'provision.html')));
+app.get('/api/provision/settings', (req, res) => res.json(provision.settings()));
+app.post('/api/provision/settings', (req, res) => res.json(provision.setAllowWrite(!!(req.body && req.body.allowWrite))));
+app.post('/api/provision/plan', async (req, res) => { try { res.json(await provision.plan(req.body)); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not read the radio').slice(0, 240) }); } });
+app.post('/api/provision/apply', async (req, res) => { try { res.json(await provision.apply(req.body)); } catch (e) { res.json({ ok: false, error: String(e.message || 'Not applied').slice(0, 240) }); } });
+['keep', 'undo'].forEach((how) => app.post('/api/provision/' + how, async (req, res) => { try { res.json(await provision[how](String((req.body && req.body.host) || ''))); } catch (e) { res.json({ ok: false, error: String(e.message || 'It did not work').slice(0, 240) }); } }));
+// Reach a MikroTik that has no IP through another MikroTik (MAC-Telnet). Plan is read-only; apply needs the same admin switch.
+const macreach = require('./src/macreach');
+app.post('/api/macreach/look', async (req, res) => { try { res.json(await macreach.look(req.body, monitorMacs())); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not read that MikroTik').slice(0, 240) }); } });
+app.post('/api/macreach/plan', async (req, res) => { try { res.json(await macreach.plan(req.body)); } catch (e) { res.json({ ok: false, error: String(e.message || 'Could not build the preview').slice(0, 240) }); } });
+app.post('/api/macreach/apply', async (req, res) => { try { res.json(await macreach.apply(req.body)); } catch (e) { res.json({ ok: false, error: String(e.message || 'It did not work').slice(0, 300) }); } });
+app.get('/api/provision/status', (req, res) => res.json(provision.status(String((req.query && req.query.host) || ''))));
+
+// Finance (admin only): estimates from plan prices x active subscribers. SAS reports no payments.
+const finance = require('./src/finance');
+const financeModel = require('./public/finance-model.js');
+app.get('/finance', (req, res) => res.sendFile(path.join(__dirname, 'public', 'finance.html')));
+const DEMO_FINANCE = { currency: 'IQD', prices: { 'Home 10M': 15000, 'Home 20M': 25000, 'Pro 50M': 45000, 'Business 100M': 120000 }, expenses: [{ label: 'Bandwidth', monthly: 300000 }, { label: 'Power and rent', monthly: 100000 }, { label: 'Staff', monthly: 250000 }] };
+app.get('/api/finance', async (req, res) => {
+  try {
+    const demo = process.env.TOWERDESK_DEMO === '1' || (req.query && req.query.demo === '1');
+    const subs = await subscribers.list({ demo });
+    const cfg = demo ? DEMO_FINANCE : finance.config();
+    const summary = financeModel.compute(subs.subscribers || [], cfg);
+    let history;
+    if (demo) {
+      // A believable month so the trend can be seen without waiting.
+      history = Array.from({ length: 30 }, (_, i) => { const d = new Date(Date.now() - (29 - i) * 86400000); return { date: d.toISOString().slice(0, 10), revenue: Math.round(summary.revenue * (0.9 + i * 0.0035)), expenses: summary.expenses, active: Math.max(1, summary.active - (29 - i) % 5) }; });
+    } else {
+      if (subs.configured !== false && (subs.subscribers || []).length) finance.record(summary);
+      history = finance.snapshots();
+    }
+    res.json({ demo, sasConfigured: subs.configured !== false, config: cfg, summary, history, countryCode: notify.config().whatsapp.countryCode });
+  } catch (e) { res.status(500).json({ error: 'Could not work out the finance figures' }); }
+});
+app.post('/api/finance/config', (req, res) => {
+  const r = finance.setConfig(req.body || {});
+  if (r.error) return res.status(400).json(r);
+  res.json({ ok: true, config: finance.config() });
+});
+
+// A note on a device (technicians and admins; the role rules already refuse viewers' writes).
+app.post('/api/devices/:id/notes', (req, res) => {
+  const r = devices.setNotes(req.params.id, req.body && req.body.notes);
+  if (r.error) return res.status(404).json(r);
+  res.json(r);
+});
+
+// Maintenance windows: mute alerts and messages for a device or a site for a set time.
+const maintenance = require('./src/maintenance');
+const notify = require('./src/notify');
+const impactModel = require('./public/impact-model.js');
+const messages = require('./public/messages-model.js');
+app.get('/api/maintenance', (req, res) => res.json({ windows: maintenance.active() }));
+app.post('/api/maintenance', (req, res) => {
+  const b = req.body || {};
+  const dev = b.id ? devices.get(String(b.id)) : null;
+  if (b.scope !== 'site' && !dev) return res.status(404).json({ error: 'Device not found' });
+  const r = maintenance.add({ scope: b.scope === 'site' ? 'site' : 'device', id: dev ? dev.id : undefined, site: b.site, hours: b.hours, reason: b.reason, name: dev ? dev.name : b.site, by: req.user || '' });
+  if (r.error) return res.status(400).json(r);
+  try { monitor.note({ kind: 'setting', id: dev ? dev.id : null, name: r.window.name, text: r.window.name + ': maintenance started' }); } catch (e) { /* optional */ }
+  res.json(r);
+});
+app.delete('/api/maintenance/:id', (req, res) => {
+  if (!maintenance.remove(String(req.params.id))) return res.status(404).json({ error: 'No such maintenance window' });
+  res.json({ ok: true });
+});
+
+// Telegram settings (admin only). The token is never sent back.
+app.get('/api/notify', (req, res) => res.json(notify.publicConfig()));
+app.post('/api/notify/config', (req, res) => {
+  const r = notify.setConfig(req.body || {});
+  if (r.error) return res.status(400).json(r);
+  res.json(Object.assign({ ok: true }, notify.publicConfig()));
+});
+app.post('/api/notify/test', async (req, res) => {
+  const r = await notify.telegramSend('✅ TowerDesk test message. If you can read this, alerts will arrive here.');
+  res.json(Object.assign({ ok: !!r.ok }, r.ok ? {} : { error: r.error }));
+});
+
+// Texts for the team and for customers. Nothing is sent from here: the page copies them or opens WhatsApp.
+app.get('/api/messages/outage/:id', async (req, res) => {
+  try {
+    const demo = req.query && req.query.demo === '1';
+    const snap = demo ? require('./src/demo').snapshot() : monitor.snapshot();
+    const d = (snap.devices || []).find((x) => x.id === req.params.id);
+    if (!d) return res.status(404).json({ error: 'Device not found' });
+    const imp = impactModel.impact(snap.devices, d.id);
+    const ids = new Set([d.id].concat(imp.devices));
+    const subs = await subscribers.list({ demo });
+    require('./src/lookup').attachStations(subs.subscribers, snap.devices);
+    const cc = notify.config().whatsapp.countryCode;
+    const kind = req.query && req.query.kind === 'maintenance' ? 'maintenance' : 'outage';
+    const lang = req.query && req.query.lang === 'en' ? 'en' : 'ar';
+    const w = d.maintenance;
+    const text = messages.customerNotice(lang, kind, { until: w ? w.until : null });
+    const customers = (subs.subscribers || []).filter((s) => s.station && ids.has(s.station.sectorId)).map((s) => ({
+      name: s.name || s.username, username: s.username, phone: s.phone || '', online: !!s.online, link: messages.waLink(s.phone, text, cc)
+    }));
+    res.json({ countryCode: cc, device: { id: d.id, name: d.name }, impact: imp, sentence: impactModel.sentence(imp), kind, lang, text, customers, withPhone: customers.filter((c) => c.link).length });
+  } catch (e) { res.status(500).json({ error: 'Could not build the message' }); }
+});
+
+// Neighbours: who sits next to whom, read from routers and switches (read-only), plus suggestions for the
+// link diagram. GET shows what was read last; POST /scan reads the devices again now.
+const neighbors = require('./src/neighbors');
+// The MACs the monitor already read from each device (for telling "already in TowerDesk" from "new").
+function monitorMacs() {
+  const macs = {};
+  (monitor.snapshot().devices || []).forEach((d) => { if (d.metrics && d.metrics.macs) macs[d.id] = d.metrics.macs; });
+  return macs;
+}
+function neighborView(demo) {
+  if (demo) {
+    const dm = require('./src/demo');
+    const list = dm.snapshot().devices.map((d) => ({ id: d.id, name: d.name, ip: d.ip, type: d.type, parentId: d.parentId }));
+    const a = neighbors.analyse(list, dm.neighborObservations(), {});
+    return Object.assign({ demo: true, scannedAt: new Date().toISOString(), scanned: 1, canScan: 1 }, a);
+  }
+  const list = devices.list();
+  const macs = monitorMacs();
+  const obs = neighbors.observations();
+  const at = obs.map((o) => o.at).filter(Boolean).sort().pop() || null;
+  return Object.assign({ demo: false, scannedAt: at, scanned: obs.length, canScan: list.filter(neighbors.canScan).length, autoConnect: neighbors.settings().autoConnect }, neighbors.analyse(list, obs, macs));
+}
+app.get('/api/neighbors', (req, res) => res.json(neighborView(req.query && req.query.demo === '1')));
+// Connect the devices to what the scan shows (unless switched off). Never moves a device the owner placed by hand.
+function connectFromScan() {
+  if (!neighbors.settings().autoConnect) return [];
+  const applied = neighbors.autoConnect(devices.list(), neighborView(false).suggestions, devices.setLayout);
+  applied.forEach((a) => { try { monitor.note({ kind: 'device', id: a.id, name: a.name, text: a.name + ': connected to ' + a.parentName + ' (from the neighbour scan)' }); } catch (e) { /* optional */ } });
+  return applied;
+}
+app.post('/api/neighbors/settings', (req, res) => {
+  const b = req.body || {};
+  res.json(neighbors.setSettings({ autoConnect: typeof b.autoConnect === 'boolean' ? b.autoConnect : undefined }));
+});
+// Every few hours the routers and switches are asked again (read-only), and a change in what is next to what is
+// written to the Recent changes list. Off in demo mode and when nothing can be scanned.
+const NEIGHBOR_EVERY_MS = 6 * 3600 * 1000;
+async function scheduledNeighborScan() {
+  try {
+    if (process.env.TOWERDESK_DEMO === '1') return;
+    const list = devices.list();
+    if (!list.some(neighbors.canScan)) return;
+    const before = neighborView(false).suggestions;
+    await neighbors.scan(list, devices, { snmp: require('./src/transports/snmp'), mikrotik: require('./src/transports/mikrotik') });
+    const after = neighborView(false).suggestions;
+    connectFromScan();
+    const name = (id) => (list.find((d) => d.id === id) || {}).name;
+    neighbors.diffSuggestions(before, after, (id) => (id === 'internet' ? 'the internet' : name(id))).forEach((c) => {
+      try { monitor.note({ kind: 'device', id: c.id, name: name(c.id) || c.id, text: name(c.id) + ': ' + c.text }); } catch (e) { /* optional */ }
+    });
+  } catch (e) { /* a scan problem must never disturb the app */ }
+}
+if (!process.env.TOWERDESK_TEST) { setTimeout(scheduledNeighborScan, 3 * 60 * 1000).unref(); setInterval(scheduledNeighborScan, NEIGHBOR_EVERY_MS).unref(); }
+app.post('/api/neighbors/scan', async (req, res) => {
+  if (req.query && req.query.demo === '1') return res.json(Object.assign({ report: [] }, neighborView(true)));
+  try {
+    const report = await neighbors.scan(devices.list(), devices, { snmp: require('./src/transports/snmp'), mikrotik: require('./src/transports/mikrotik') }, req.body && req.body.id ? String(req.body.id) : undefined);
+    const applied = connectFromScan();
+    res.json(Object.assign({ report, applied }, neighborView(false)));
+  } catch (e) { res.status(500).json({ error: 'The scan failed' }); }
+});
+
 app.delete('/api/devices/:id', (req, res) => {
   if (!devices.remove(req.params.id)) return res.status(404).json({ error: 'Device not found' });
   alerts.forgetDevice(req.params.id);
   require('./src/radio-history').forget(req.params.id);
+  require('./src/neighbors').forget(req.params.id);
   res.json({ success: true });
 });
 
@@ -518,6 +827,7 @@ monitor.start();
 
 // Log out of device sessions (e.g. the TP-Link admin slot) when the server stops.
 function shutdown() {
+  try { require('./src/lab').stopSync(); } catch (e) { /* ignore */ }
   try { require('./src/metrics').closeAll(); } catch (e) { /* ignore */ }
   try { require('./src/history').close(); } catch (e) { /* ignore */ }
   setTimeout(() => process.exit(0), 700).unref();
@@ -570,7 +880,8 @@ app.post('/api/update/check', async (req, res) => {
 });
 app.post('/api/update/install', async (req, res) => {
   try {
-    const url = (req.body && req.body.downloadUrl) || '';
+    const url = updater.foundUrl(); // never an address sent by the page
+    if (!url) return res.json({ error: 'Check for updates first.' });
     const marker = await updater.stage(url);
     res.json({ staged: true, version: marker.version });
   } catch (e) { res.json({ error: e.message }); }
@@ -800,6 +1111,7 @@ app.use((req, res, next) => {
 
 // Start the server
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`TowerDesk server running on http://localhost:${PORT}`);
+// The lab copy listens on this computer only (TOWERDESK_HOST=127.0.0.1); the normal TowerDesk listens as before.
+app.listen(PORT, process.env.TOWERDESK_HOST || undefined, () => {
+  console.log(`TowerDesk server running on http://localhost:${PORT}` + (process.env.TOWERDESK_LAB === '1' ? ' (LAB data)' : ''));
 });

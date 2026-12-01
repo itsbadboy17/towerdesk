@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
-const { dataDir } = require('./paths');
+const { dataDir, writeJson } = require('./paths');
 const storage = require('./storage');
 
 const APP_DIR = path.join(__dirname, '..');
@@ -59,10 +59,7 @@ function setConfig(input) {
   };
   if (token) next.token = storage.encrypt(token);
   else if (cur.token && !(input && input.clearToken)) next.token = cur.token;
-  fs.mkdirSync(path.dirname(CFG), { recursive: true });
-  const tmp = CFG + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, CFG);
+  writeJson(CFG, next);
   return getConfig();
 }
 
@@ -143,7 +140,7 @@ async function check() {
   }
   const d = describeRelease(rel);
   if (!d || !d.version) throw new Error('No published release found.');
-  return {
+  const out = {
     current: current,
     latest: d.version,
     tag: d.tag,
@@ -152,7 +149,13 @@ async function check() {
     htmlUrl: d.htmlUrl,
     downloadUrl: (cfg.hasToken && d.privateUrl) ? d.privateUrl : d.downloadUrl
   };
+  found = out.available ? out.downloadUrl : '';
+  return out;
 }
+// The download address of the update the last check found. Install uses only this, never an address a
+// request sends, so nobody can make TowerDesk install a file from somewhere else.
+let found = '';
+function foundUrl() { return found; }
 
 // ---- Staging ----
 function pending() {
@@ -182,7 +185,7 @@ function stageFromDir(srcDir) {
   rmrf(path.join(STAGED_DIR, 'data'));
 
   const marker = { version: pkg.version || '0.0.0', stagedAt: new Date().toISOString(), applied: false };
-  fs.writeFileSync(PENDING, JSON.stringify(marker, null, 2));
+  writeJson(PENDING, marker);
   return marker;
 }
 
@@ -232,6 +235,6 @@ function status() {
 
 module.exports = {
   currentVersion, isNewer, parseVer, describeRelease, requestHeaders,
-  getConfig, setConfig, check, stage, stageFromDir, pending, clearStaged, status,
+  getConfig, setConfig, check, foundUrl, stage, stageFromDir, pending, clearStaged, status,
   APP_DIR, STAGED_DIR, UPDATES_DIR
 };
