@@ -1,4 +1,8 @@
 ﻿
+## Release 0.1.7 (main, 2026-12-01)
+- features merged into main and released as v0.1.7: speed check (paths one at a time, hourly checks, measure only, RouterOS safe mode for router checks), Is it down?, power supplies and temperature, Cisco switch setup, SNMP setup from the device card, device card and control-room redesign, audit security fixes, Settings look-and-data and one-button update, daily backup and daily summary.
+- The Users section (in progress, not committed) is not part of this release.
+
 ## Provider tabs (Monitoring)
 - Monitoring page now shows upstream-provider tabs (All / each provider / Unassigned) with per-provider device counts; clicking a tab filters the live grid + recomputes the KPI row and persists the choice (localStorage td-provider). Tabs stay hidden until >1 provider exists.
 - Devices carry an optional `provider` field: editable from the device detail panel (new Tower details section: provider + location), saved via PUT /api/devices/:id + devices.edit, surfaced in monitor snapshot and demo data.
