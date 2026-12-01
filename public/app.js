@@ -231,6 +231,17 @@
                 topbar.appendChild(right);
             }
 
+            // Language, data, light/dark and design live in Settings (a card with id td-prefs). On other pages they are
+            // still built but not shown, so the lab and demo banners below keep working everywhere.
+            var prefs = document.getElementById('td-prefs') || document.createElement('div');
+            var field = function (label, el) {
+                var row = document.createElement('div');
+                row.className = 'pref-row';
+                row.innerHTML = '<span class="pref-label">' + label + '</span>';
+                row.appendChild(el);
+                prefs.appendChild(row);
+            };
+
             // Language selector
             var lang = document.createElement('select');
             lang.id = 'language-selector';
@@ -243,7 +254,6 @@
                 writePref('lang', lang.value);
                 translate();
             });
-            right.insertBefore(lang, right.firstChild);
 
             // Design switch, right next to the language selector
             var designSel = document.createElement('select');
@@ -257,7 +267,6 @@
                 writePref('td-design', designSel.value);
                 applyDesign(designSel.value);
             });
-            right.insertBefore(designSel, lang.nextSibling);
 
             // Theme toggle
             var themeBtn = document.createElement('button');
@@ -276,7 +285,6 @@
                 writePref('theme', next);
                 syncThemeBtn();
             });
-            right.insertBefore(themeBtn, designSel.nextSibling);
 
             // Real data / Demo data / Lab data, next to the language selector. Real and Demo work as before. Lab data goes to a
             // second TowerDesk (its own data folder, this computer only) that is started when you choose it.
@@ -310,7 +318,10 @@
             var translateFn = null;
             drawMenu(); setLabel();
             modeWrap.appendChild(demoBtn); modeWrap.appendChild(modeMenu);
-            right.insertBefore(modeWrap, right.firstChild);
+            field('Data', modeWrap);
+            field('Language', lang);
+            field('Light or dark', themeBtn);
+            field('Design', designSel);
             translateFn = translate;
             function closeMenu() { modeMenu.hidden = true; demoBtn.setAttribute('aria-expanded', 'false'); }
             demoBtn.addEventListener('click', function (e) { e.stopPropagation(); modeMenu.hidden = !modeMenu.hidden; demoBtn.setAttribute('aria-expanded', String(!modeMenu.hidden)); if (!modeMenu.hidden) drawMenu(); if (window.TowerDesk.i18n) window.TowerDesk.i18n.apply(root.lang); });

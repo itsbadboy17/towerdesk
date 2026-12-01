@@ -1072,5 +1072,14 @@ html[dir="rtl"] #scan-list select { background-position: left 10px center; }
 /* Users sub-menu */
 .nav-sub { margin: 2px 0 6px; padding-inline-start: 30px; }
 .nav-sub a { padding-block: 5px; font-size: 0.82rem; }
-.nav-section li:has(> a[href="/sas"]:not(.active)) > .nav-sub:not(:has(a.active)) { display: none; }
+.nav-group:not(.open) > .nav-sub { display: none; }
+.nav-group-btn .nav-caret { margin-inline-start: auto; font-size: 0.7rem; opacity: 0.6; transition: transform 0.15s ease-out; }
+.nav-group.open > .nav-group-btn .nav-caret { transform: rotate(180deg); }
 html:not([data-role="admin"]) .nav-sub li:not(:first-child):not(.perm-ok) { display: none; }
+
+/* Settings > Look and data: the language, data, light/dark and design controls (built in app.js) */
+.td-prefs { display: grid; max-width: 560px; }
+.pref-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; border-bottom: 1px solid var(--border); }
+.pref-row:last-child { border-bottom: 0; }
+.pref-label { font-weight: 500; }
+.pref-row .mode-wrap { position: relative; }

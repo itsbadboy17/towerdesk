@@ -25,46 +25,21 @@
             </div>
         </header>
 
+        <div class="card">
+            <div class="card-header"><h2>Look and data</h2><span class="card-actions">Saved on this computer</span></div>
+            <div class="card-body"><div id="td-prefs" class="td-prefs"></div></div>
+        </div>
+
         <div class="source-banner" id="staged-banner" hidden></div>
 
         <div class="card">
             <div class="card-header"><h2>Software updates</h2><span class="card-actions" id="version-tag">Version —</span></div>
             <div class="card-body">
-                <p class="muted" style="margin-top:0">TowerDesk can update itself from your GitHub repository. Nothing is downloaded until you check — the app stays fully offline otherwise.</p>
-                <form id="update-form" class="detail-edit" autocomplete="off">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="up-repo">GitHub repository</label>
-                            <input type="text" id="up-repo" placeholder="owner/name" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="up-channel">Channel</label>
-                            <select id="up-channel">
-                                <option value="release">Stable releases</option>
-                                <option value="prerelease">Pre-releases (early)</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group" style="flex:1 1 100%">
-                            <label for="up-manifest">…or a release manifest URL (optional)</label>
-                            <input type="text" id="up-manifest" placeholder="https://example.com/towerdesk/latest.json" autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group" style="flex:1 1 100%">
-                            <label for="up-token">Access token (only for a private repository)</label>
-                            <input type="password" id="up-token" placeholder="Read-only GitHub token" autocomplete="new-password">
-                            <span class="muted" id="up-token-state"></span>
-                            <button type="button" class="link-btn" id="up-token-clear" hidden>Remove saved token</button>
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn-secondary" id="up-save">Save source</button>
-                        <button type="button" class="btn-primary" id="up-check">Check for updates</button>
-                        <span id="up-msg" class="muted"></span>
-                    </div>
-                </form>
+                <p class="muted" style="margin-top:0">TowerDesk checks for a new version only when you press the button. You choose whether to download it.</p>
+                <div class="form-actions">
+                    <button type="button" class="btn-primary" id="up-check">Check for updates</button>
+                    <span id="up-msg" class="muted"></span>
+                </div>
 
                 <div id="up-result" class="update-result" hidden></div>
             </div>
@@ -206,60 +181,15 @@
                     $('version-tag').textContent = 'Version ' + s.current;
                     $('about-version').textContent = s.current;
                     $('about-selfupdate').textContent = s.canSelfUpdate ? 'Supported' : 'Manual only';
-                    $('up-repo').value = s.config.repo || '';
-                    $('up-manifest').value = s.config.manifestUrl || '';
-                    $('up-channel').value = s.config.channel || 'release';
-                    showToken(s.config.hasToken);
                     showStaged(s.staged);
                 });
             }
-
-            // The saved token is never sent back to the page — only whether one exists.
-            function showToken(has) {
-                $('up-token').value = '';
-                $('up-token').placeholder = has ? 'Leave blank to keep the saved token' : 'Read-only GitHub token';
-                $('up-token-state').textContent = has ? 'A token is saved (encrypted). ' : '';
-                $('up-token-clear').hidden = !has;
-            }
-            function configBody() {
-                var body = {
-                    repo: $('up-repo').value.trim(),
-                    manifestUrl: $('up-manifest').value.trim(),
-                    channel: $('up-channel').value
-                };
-                var token = $('up-token').value.trim();
-                if (token) body.token = token;
-                return body;
-            }
-            function saveConfig() {
-                return api('POST', '/api/update/config', configBody()).then(function (r) {
-                    if (r.body && !r.body.error) showToken(r.body.hasToken);
-                    return r;
-                });
-            }
-
-            $('update-form').addEventListener('submit', function (ev) {
-                ev.preventDefault();
-                $('up-msg').textContent = 'Saving…';
-                saveConfig().then(function () { $('up-msg').textContent = 'Source saved ✓'; });
-            });
-
-            $('up-token-clear').addEventListener('click', function () {
-                var body = configBody(); delete body.token; body.clearToken = true;
-                api('POST', '/api/update/config', body).then(function (r) {
-                    showToken(r.body.hasToken);
-                    $('up-msg').textContent = 'Token removed';
-                });
-            });
 
             $('up-check').addEventListener('click', function () {
                 var res = $('up-result');
                 $('up-msg').textContent = 'Checking…';
                 res.hidden = true;
-                // Save the source first so the check uses the current fields.
-                saveConfig().then(function () {
-                    return api('POST', '/api/update/check');
-                }).then(function (r) {
+                api('POST', '/api/update/check').then(function (r) {
                     $('up-msg').textContent = '';
                     res.hidden = false;
                     if (r.body.error) {
@@ -285,7 +215,7 @@
 
             function install() {
                 var btn = $('up-install'); btn.disabled = true; btn.textContent = 'Downloading…';
-                api('POST', '/api/update/install', { downloadUrl: latestDownloadUrl }).then(function (r) {
+                api('POST', '/api/update/install').then(function (r) {
                     if (r.body.error) { btn.disabled = false; btn.textContent = 'Download & install'; $('up-msg').textContent = 'Install failed: ' + r.body.error; return; }
                     $('up-result').hidden = true;
                     loadStatus();
